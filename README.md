@@ -218,7 +218,7 @@ While the hybrid duplicate detection pipeline is robust, here are potential chal
 
 #### **1. Short Text Challenges**
 - **Issue**: Very short titles/objectives may produce false positives due to limited context
-- **Mitigation**: Apply different <!--  -->similarity thresholds based on text length + require admin review for short texts
+- **Mitigation**: Apply stricter thresholds for short texts or require admin review
 
 #### **2. Domain-Specific Terminology**
 - **Issue**: Technical terms in computer science, engineering, etc. might be flagged as similar when they're standard
@@ -254,66 +254,39 @@ While the hybrid duplicate detection pipeline is robust, here are potential chal
 - **Regular Audits**: Monthly review of flagged projects to identify systemic issues
 - **User Training**: Educate students about academic integrity and plagiarism policies
 
-## Algorithm Choice & Rationale
+## Algorithm Details
 
-What algorithm will you use and why?
+**Why SBERT (Sentence embeddings)?**
+- Captures semantic meaning, not just word overlap.
+- Trained to bring paraphrases close in vector space.
+- Provides high-quality 768-dim vectors for efficient cosine similarity.
 
-Primary: Sentence embeddings (SBERT / sentence-transformers) for semantic similarity — chosen because embeddings capture meaning and paraphrase relationships, not just surface word overlap. SBERT gives high-quality sentence/passage vectors with efficient cosine similarity.
+**Why Hybrid (SBERT + TF-IDF + Levenshtein)?**
+- **SBERT**: Catches semantic equivalence and paraphrases.
+- **TF-IDF**: Fast, explainable, provides lexical evidence for admin review.
+- **Levenshtein**: Detects typos and small edits in short titles.
+- Balances speed, accuracy, and transparency.
 
-Secondary (hybrid): PostgreSQL full-text search + cosine for fast lexical checks and explainability; Levenshtein for short-title typo/near-match detection. A hybrid approach balances speed, explainability, and semantic accuracy.
+**How It Works**
+1. Preprocess text (normalize, strip punctuation, tokenize).
+2. Compute/store SBERT embeddings for title, objectives, and combined text.
+3. Run full-text search to retrieve top ~50 lexically similar projects.
+4. Re-rank candidates using vector similarity (cosine distance).
+5. Combine TF-IDF and SBERT scores; apply threshold rules.
+6. Surface flagged items to admin with evidence (matched tokens, score components).
 
-How will you use the algorithm?
+**Storage & Scaling**
+- ~11 KB per project (embeddings + metadata).
+- 100K projects → ~1.15 GB total.
+- Scales via vector indexes (IVFFlat), table partitioning by year, and ANN indexing.
+- Typical duplicate check: < 300ms for retrieval + ranking.
 
-How will you use the algorithm?
+**Fallback Modes (if compute-constrained)**
+- **TF-IDF only**: Fast, explainable, no embeddings needed. Use for small corpora or low compute.
+- **Levenshtein only**: Detects typos in titles; insufficient for semantic matching alone.
 
-- Preprocess text (normalize, strip punctuation, basic token filtering)
-- Compute and store SBERT embeddings for title, objectives, and combined text at create/update
-- Use PostgreSQL full-text search indexes for fast lexical filtering
-- Use PostgreSQL vector similarity search for embedding comparison
-- Combine lexical (full-text search) and semantic (SBERT) scores with configurable weights
-- Apply Levenshtein distance for title similarity checking
-- Use ANN indexing for scalable nearest neighbor search
-
-What will be your minimum storage?
-
-Storage per project (approximate):
-
-- Title embedding (SBERT 768-dim float32): 768 * 4 bytes ≈ 3,072 bytes (~3 KB)
-- Objectives embedding (SBERT 768-dim float32): 768 * 4 bytes ≈ 3,072 bytes (~3 KB)
-- Combined embedding (SBERT 768-dim float32): 768 * 4 bytes ≈ 3,072 bytes (~3 KB)
-- Project metadata (title/objectives text, status, indices, timestamps): ~2 KB
-- Total ≈ 11 KB per project
-
-Examples:
-
-- 10,000 projects → ~115 MB for embeddings + metadata
-- 100,000 projects → ~1.15 GB
-- Vector indexes add 20-50% overhead; quantization (Faiss PQ/OPQ) can reduce to ~2-3 KB per vector
-
-What is the significance of your project?
-
-- Saves faculty time: automates repetitive duplicate checks during final-year evaluations.
-- Improves fairness and originality: ensures students work on distinct, meaningful projects and reduces accidental reuse.
-- Administrative efficiency: configurable historical scope, audit trails, and automated mentor assignment reduces manual workload.
-- Research/analytics: collected data enables trends analysis (popular topics, mentor loads, common rephrasings) and supports continuous improvement.
-
-How will the chosen algorithm detect similarity beyond word overlap (rephrasing)?
-
-Sentence embeddings map semantically similar sentences/paragraphs to nearby vectors even when wording changes; SBERT is trained to bring paraphrases closer in vector space, so rephrased objectives or summaries produce high cosine similarity despite low token overlap.
-
-The hybrid pipeline reinforces this: TF-IDF catches exact or partial lexical matches, Levenshtein detects near-typos, and the embedding similarity captures semantic equivalence. Combining these signals with configurable weights reduces false negatives for paraphrases and false positives for coincidental word overlap.
-
-### Hybrid as the Default and When a Single Algorithm Is Used
-
-Default choice: hybrid pipeline (ANN over SBERT embeddings + TF-IDF/BM25 + title-level Levenshtein) because it balances semantic recall, lexical explainability, typo-robustness, and scalability. The hybrid design provides high recall for paraphrases (embeddings), transparent lexical evidence for admin review (TF-IDF/BM25), and short-text guards (Levenshtein) for titles.
-
-When only embeddings (SBERT) are used: choose this when semantic matching is the priority and you have resources to host embeddings and an ANN index, and when privacy requirements allow storing embeddings. Use embeddings-only retrieval for broad semantic search where explainability is less critical.
-
-When only TF-IDF/BM25 is used: choose this lightweight option when constrained by compute, memory, or strict privacy (no embeddings/external APIs), or when the corpus is small and phrasing differences are minimal. TF-IDF/BM25 is fast, explainable, and easy to host.
-
-When only Levenshtein/n-gram is used: apply this narrowly for very short fields (project title) to catch typos and small edits; it is not sufficient alone for semantic paraphrase detection.
-
-In practice we start with the hybrid default and provide admin-configurable fallbacks so operators can run TF-IDF-only or embeddings-only modes when operational constraints demand it.
+**Detecting Rephrases**
+Embeddings map "AI-powered chatbot using transformers" and "Develop conversational bot with neural networks" to nearby vectors despite different wording. This semantic equivalence is automatically detected via cosine similarity. TF-IDF won't catch this—embeddings do.
 
 ## Mentor Assignment Design
 
@@ -379,70 +352,79 @@ python manage.py runserver
 - Use a small seed dataset to test duplicate detection logic.
 - Add environment variables for database connection and API keys.
 
-## Testing
+## Admin Guide
 
-- Unit tests: test preprocessing, vectorization, similarity scoring, and mentor-assignment logic.
-- Integration tests: end-to-end flow from project creation → duplicate detection → mentor assignment.
-- Performance tests: measure duplicate check latency with realistic dataset sizes; consider ANN indexing for large datasets.
+**Tuning Duplicate Detection Thresholds**
+- **Increase threshold** (0.75 → 0.85) to reduce false positives (fewer manual reviews).
+- **Decrease threshold** (0.75 → 0.65) to catch more potential duplicates (more reviews).
+- **Expand search window**: Set `DUPLICATE_SEARCH_YEARS_BACK=5` to check older projects.
+- **Review flagged projects** monthly; mark confirmed false positives to refine thresholds.
+- **A/B test**: Run TF-IDF vs. hybrid pipelines side-by-side to measure accuracy.
 
-## Extensibility & Contribution
+**Best Practices**
+- Start with conservative thresholds; adjust based on false positive feedback.
+- Educate students about academic integrity and detection policies.
+- Monthly audits of flagged projects to identify systemic issues.
+- Monitor mentor loads and manage assignments via the Dashboard.
 
-**Adding a new duplicate detection algorithm:**
+## Mentor Availability & Appointment Calendar
 
-- Implement a module with compute_embedding(text) and similarity(a,b) interfaces.
-- Update the config switch and migration to compute embeddings for existing records.
+**Features:**
+- Mentors publish available time slots; students view and request appointments.
+- Mentors approve/decline requests; students propose reschedules (requires mentor approval).
+- System enforces deadlines (e.g., "meetings must be scheduled 5 days before review").
+- In-app and optional email notifications for confirmations, reminders, and cancellations.
+- Appointment history tracked for auditing and compliance.
 
-**Adding frontend features:** keep API contract stable; document new endpoints and update the Bootstrap templates.
+**Data Model:**
+Appointment entity: `id, mentor_id, student_id, start_time, end_time, status, notes, created_at, updated_at`.  
+Status values: `proposed | confirmed | completed | cancelled | reschedule_requested`.
 
-Coding style: follow Python/Django style and lint rules. Run black and flake8 before commits.
+**Implementation Notes:**
+- Use date/time slots or iCalendar format for calendar backend.
+- Prevent overlapping appointments for the same mentor.
+- Background jobs for reminder notifications and deadline enforcement.
+- UI: calendar view (week/month), notification bell, student confirm/reschedule UX, mentor approval screens.
 
-## Testing
+## Contributing & Extensibility
 
-- Unit tests: test preprocessing, vectorization, similarity scoring, and mentor-assignment logic.
-- Integration tests: end-to-end flow from project creation → duplicate detection → mentor assignment.
-- Performance tests: measure duplicate check latency with realistic dataset sizes; consider ANN indexing for large datasets.
+**Adding a New Duplicate Detection Algorithm:**
+1. Create a module with `compute_embedding(text)` and `similarity(a, b)` interfaces.
+2. Update config switch and database migration to compute/store embeddings for existing records.
 
-## Extensibility & Contribution
+**Adding Features:**
+- Maintain API contract stability; document new endpoints.
+- Update Bootstrap templates; follow Django style guide (`black`, `flake8`).
 
-**Adding a new duplicate detection algorithm:**
+**Development Workflow:**
+- Submit PRs with description, tests, and any migration scripts.
+- Measure test coverage: preprocessing, scoring, mentor-assignment logic.
+- Performance tests: measure duplicate check latency on realistic dataset sizes.
 
-- Implement a module with compute_embedding(text) and similarity(a,b) interfaces.
-- Update the config switch and migration to compute embeddings for existing records.
+## Further Reading & Documentation
 
-**Extending the frontend:** keep API contract stable; document new endpoints and update the Bootstrap templates.
+For deep dives on vector indexing, threshold calibration, scaling strategies, and data retention policies, see the project's `docs/` folder or contact the maintainer.
 
-Coding style: follow Python/Django style and lint rules. Run black and flake8 before commits.
+## FAQ
 
-## Admin Notes
+**Q: Why precompute embeddings?**  
+A: Precomputed embeddings enable sub-second lookup via vector indexes; computing per request is too slow for 10K+ projects.
 
-- Admins can tune how many years back to search for duplicates; increasing the window reduces false negatives but may increase false positives.
-- Provide a review workflow where flagged duplicates are presented to faculty with an option to mark false positives.
+**Q: Can I use TF-IDF only without embeddings?**  
+A: Yes, set `DUPLICATE_ALGORITHM=TFIDF` in config. TF-IDF is lightweight but less effective at catching rephrases.
 
-## Notifications & Mentor Calendar
+**Q: How often should I adjust thresholds?**  
+A: Monthly; review flagged projects and adjust based on false positive/negative rates.
 
-**Mentor Availability & Notifications:** Mentors publish available meeting time slots. Supervisees are notified of published slots and are expected to attend at the scheduled time. Students may request a reschedule which requires mentor approval; student-initiated cancellations must be approved by the mentor or follow a configured cancellation policy.
+**Q: Can students dispute a duplicate flag?**  
+A: Yes; implement an appeal workflow where students provide evidence and admins review.
 
-**Mentor Availability Calendar:** Mentors maintain a calendar of available time slots. The calendar is visible to their supervisees to view scheduled meetings and availability.
+## Contact & Maintainer
 
-**Appointment Deadlines:** Admins can configure deadlines for mentor-student appointments (e.g., meetings must be scheduled X days before a review). The system surfaces upcoming deadlines in mentor and student dashboards.
+**Maintainer:** Miss Joyce Ringo  
+**Contributing:** Open a PR with tests and migration scripts.  
+**Questions:** See code comments and repository issues.
 
-**Appointment History:** Maintain a history of appointment records and statuses (proposed, confirmed, completed, cancelled, reschedule_requested) per mentor and per student for auditing and tracking.
+---
 
-**Notification channels:** in-app push notifications are primary; optionally add email notifications for critical events.
-
-**Implementation notes:**
-
-- Model additions: Appointment entity with fields: id, mentor_id, student_id, start_time, end_time, status (enum: proposed|confirmed|completed|cancelled|reschedule_requested), created_at, updated_at, notes, reschedule_requested_by (nullable), cancelled_by (nullable), cancel_reason (nullable).
-- Calendar backend: use iCalendar or a simple time-slot model; expose endpoints for CRUD, availability queries, and listing confirmed appointments.
-- Workflow & validation: mentors publish available slots; when a mentor publishes a slot the system notifies supervisees. Students can confirm attendance or request rescheduling; reschedule requests require mentor approval. Student cancellations are subject to mentor/admin approval per policy.
-- Conflicts & validation: prevent overlapping confirmed appointments for the same mentor; enforce max_load constraints where applicable.
-- Background jobs: scheduled reminder notifications, automatic enforcement of appointment deadlines, and periodic cleanup/archival jobs.
-- UI: calendar view (week/month), notification bell, confirm/reschedule UX for students, mentor approval screens, and an appointment history list.
-
-## Contact / Maintainer
-
-Mentor: Miss Joyce Ringo
-
-If you join development, open a PR with a description of the change, tests, and any migration scripts.
-
-This README provides a technical overview to help future developers understand, run, extend, and maintain the Final Year Project Management System. For implementation-specific questions, consult code comments and open issues in the repository.
+**This system helps ensure academic integrity and reduces faculty workload by automating duplicate detection and mentor assignment for final-year projects.**
