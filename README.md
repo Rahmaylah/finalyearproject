@@ -1,85 +1,92 @@
 # UNIVERSITY FINAL YEAR PROJECT MANAGEMENT SYSTEM
 
-## Table of Contents
+**TL;DR:** Automates duplicate-checking and mentor assignment for final-year projects using hybrid similarity detection (embeddings + full-text search) and configurable admin controls.
 
-- [Project Overview](#project-overview)
-- [Objectives](#objectives)
-- [Key Features](#key-features)
-- [Architecture & Tech Stack](#architecture--tech-stack)
-- [Data Model](#data-model)
-- [Duplicate Detection Design](#duplicate-detection-design)
-- [Algorithm Choice & Rationale](#algorithm-choice--rationale)
-- [Mentor Assignment Design](#mentor-assignment-design)
-- [APIs and Endpoints (suggested)](#apis-and-endpoints-suggested)
-- [Configuration](#configuration)
-- [Developer Setup & Run](#developer-setup--run)
-- [Testing](#testing)
-- [Extensibility & Contribution](#extensibility--contribution)
-- [Admin Notes](#admin-notes)
-- [Notifications & Mentor Calendar](#notifications--mentor-calendar)
-- [Contact / Maintainer](#contact--maintainer)
+## Quick Links
+- [Quick Start](#quick-start) — Get running in 5 min
+- [Key Features](#key-features) — What this system does
+- [Architecture](#architecture--tech-stack) — Tech stack
+- [API Examples](#api-examples) — Sample requests/responses
+- [Admin Guide](#admin-guide) — Configuration & tuning
+- [Contributing](#contributing) — Development guidelines
+- [Design Docs](#further-reading) — Deep dives (separate files)
 
-## Project Overview
+## Quick Start
 
-The Final Year Project Management System automates evaluation-time checks to ensure final-year project titles, objectives, and implementations are unique, reducing manual review effort by faculty panels. The system also automates mentor assignment and provides admin views to manage settings and view student groups per mentor.
+**Prerequisites:** Python 3.8+, PostgreSQL with pgvector, pip/virtualenv
 
-## Objectives
+```bash
+python -m venv venv
+venv\Scripts\activate               # Windows
+# source venv/bin/activate          # Linux/macOS
 
-**Main Objective:** Automatically detect duplicate project titles, objectives, and implementations to ensure unique student projects.
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver          # http://localhost:8000
+```
 
-**Specific Objectives:**
+**Test the API:**
+```bash
+curl -X POST http://localhost:8000/api/projects \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "AI-powered Chat Bot",
+    "objectives": "Implement NLP-based chatbot using transformer models.",
+    "student_name": "John Doe"
+  }'
+```
 
-- Design a database schema to store project details, mentor assignments, and student records.
+**Expected Response:**
+```json
+{
+  "id": 1,
+  "title": "AI-powered Chat Bot",
+  "objectives": "Implement NLP-based chatbot using transformer models.",
+  "status": "proposed",
+  "duplicates": [],
+  "mentor_assignment": null
+}
+```
 
 ## Key Features
 
-- Configurable duplicate checking window (current year, last N years).
-- Title/objective/implementation similarity detection using configurable algorithms.
-- Automated mentor assignment with preference and load-balancing rules.
+- **Duplicate Detection:** Configurable similarity checks across project titles, objectives, and implementation details.
+- **Hybrid Algorithm:** Combines sentence embeddings (semantic), full-text search (lexical), and Levenshtein distance (typos).
+- **Configurable Scope:** Search current year or last N years; tune similarity thresholds (0.6–0.8 flags for review, ≥0.8 auto-flags).
+- **Automated Mentor Assignment:** Respects student preferences, balances mentor load, and allows manual override.
+- **Admin Dashboard:** Manage settings, review flagged duplicates, and track mentor availability.
+- **Mentee Notifications & Calendar:** Built-in appointment scheduling with reminder notifications.
 
 ## Architecture & Tech Stack
 
-- **Frontend:** Bootstrap (web UI framework)
-- **Backend:** Django
-- **Database:** PostgreSQL
+| Component | Technology |
+|-----------|-------------|
+| **Frontend** | Bootstrap (HTML/CSS/JS) |
+| **Backend** | Django + DRF (REST API) |
+| **Database** | PostgreSQL + pgvector extension |
+| **Embeddings** | Sentence-BERT (SBERT) for semantic similarity |
+| **Full-text Search** | PostgreSQL GIN indexes (TF-IDF style) |
+| **Vectorization** | TF-IDF + SBERT + Levenshtein (hybrid) |
 
-Duplicate detection: Text-similarity modules (TF-IDF + cosine, sentence embeddings, Levenshtein) depending on accuracy/performance tradeoffs.
+## Data Model
 
-## Data Model (recommended)
+### Core Entities
 
-Entities and essential fields:
+| Entity | Key Fields | Notes |
+|--------|-----------|-------|
+| **Student** | id, name, email, reg_no, course_id, mentor_id, created_at | Foreign key to mentor |
+| **Mentor** | id, name, email, created_at | Can be admin; manages multiple students |
+| **Project** | id, title, objectives, year, status, created_at, *_embedding (VECTOR), last_similarity_check | Status: proposed, approved, rejected, completed |
+| **Project_Student** | id, project_id, student_id, role, joined_at | Links students to group projects; role: lead/member |
+| **Appointment** | id, mentor_id, student_id, start_time, end_time, status, notes, created_at | Status: proposed, confirmed, completed, cancelled, reschedule_requested |
 
-### Student
+### Indexes for Performance
 
-- id, name, email, year, preferences (optional)
-
-### Mentor
-
-- id, name, email, is_admin, created_at
-
-### Student
-
-- id, name, email, reg_no, course_id, mentor_id, created_at
-
-### Project
-
-- id, title, objectives, year, status, created_at
-- status: VARCHAR(20) DEFAULT 'proposed' CHECK (status IN ('proposed', 'approved', 'rejected', 'completed')) - Project workflow status
-- title_embedding: VECTOR(768) - SBERT embedding for title similarity
-- objectives_embedding: VECTOR(768) - SBERT embedding for objectives similarity
-- combined_embedding: VECTOR(768) - Combined title + objectives embedding
-- last_similarity_check: TIMESTAMP WITH TIME ZONE DEFAULT NOW() - Track when similarity was last computed
-
-### Project_Student (junction table for group projects)
-
-- id, project_id, student_id, role (lead/member), joined_at
-
-**Indexes:**
-
-- Full-text GIN indexes on title, objectives, and combined text for fast lexical search
-- IVFFlat vector indexes on embeddings for approximate nearest neighbor search
-- Partial indexes for recent/active projects (performance optimization)
-- Composite indexes for common query patterns (course+mentor, project+role)
+- **Full-text GIN indexes** on `title` and `objectives` for lexical search.
+- **IVFFlat vector indexes** on `*_embedding` columns for fast approximate nearest-neighbor search.
+- **Partial indexes** on recent/active projects (year >= current_year - 3).
+- **Composite indexes** on (course_id, mentor_id), (project_id, role) for common queries.
 
 ## Duplicate Detection Design
 
