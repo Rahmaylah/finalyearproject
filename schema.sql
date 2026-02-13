@@ -205,8 +205,8 @@ GROUP BY m.id, m.name, m.max_students;
 
 INSERT INTO admin_settings (setting_key, setting_value, description) VALUES
     ('DUPLICATE_SEARCH_YEARS_BACK', '3', 'How many years back to search for duplicates'),
-    ('DUPLICATE_SIMILARITY_THRESHOLD', '0.75', 'Threshold score (0-1) to flag for admin review'),
-    ('DUPLICATE_AUTO_FLAG_THRESHOLD', '0.85', 'Threshold score to auto-flag as duplicate'),
+    ('DUPLICATE_SIMILARITY_THRESHOLD', '0.6', 'Threshold score (0-1) to flag for admin review'),
+    ('DUPLICATE_AUTO_FLAG_THRESHOLD', '0.8', 'Threshold score to auto-flag as duplicate'),
     ('DUPLICATE_ALGORITHM', 'HYBRID', 'Algorithm: TFIDF, EMBEDDING, or HYBRID'),
     ('MENTOR_MAX_LOAD_DEFAULT', '5', 'Default max students per mentor'),
     ('APPOINTMENT_ADVANCE_NOTICE_DAYS', '5', 'Min days to schedule appointment before review'),
