@@ -13,7 +13,7 @@
 
 ## Quick Start
 
-**Prerequisites:** Python 3.8+, PostgreSQL with pgvector, pip/virtualenv
+**Prerequisites:** Python 3.8+, PostgreSQL with pgvector and pg_trgm extensions, pip/virtualenv
 
 ```bash
 python -m venv venv
@@ -117,6 +117,10 @@ After computing the final similarity score (combined / weighted from embedding, 
 | < 0.6 | Auto-approve (no duplicate action required) |
 | 0.6 – 0.8 | Flag for admin review (present matches and explainability info) |
 | ≥ 0.8 | Auto-flag as duplicate (prevent submission or require student action) |
+
+**Default Configuration:**
+- `DUPLICATE_SIMILARITY_THRESHOLD = 0.6` (admin review threshold)
+- `DUPLICATE_AUTO_FLAG_THRESHOLD = 0.8` (auto-flag threshold)
 
 These ranges are configurable by the admin; the defaults above provide a balance between minimizing false positives (admins review medium scores) and catching high-confidence duplicates automatically.
 
@@ -317,11 +321,13 @@ These are suggested REST endpoints for a backend service. Adjust to your chosen 
 
 Key configurable parameters:
 
-- `DUPLICATE_SEARCH_YEARS_BACK` (int)
-- `DUPLICATE_SIMILARITY_THRESHOLD` (float 0..1)
-- `DUPLICATE_ALGORITHM` (enum: TFIDF|EMBEDDING|HYBRID)
-- `MENTOR_MAX_LOAD_DEFAULT` (int)
-- DB connection string and auth secrets
+- `DUPLICATE_SEARCH_YEARS_BACK` (int, default: 3) — How many years back to search for duplicates
+- `DUPLICATE_SIMILARITY_THRESHOLD` (float 0..1, default: 0.6) — Threshold to flag for admin review
+- `DUPLICATE_AUTO_FLAG_THRESHOLD` (float 0..1, default: 0.8) — Threshold to auto-flag as duplicate
+- `DUPLICATE_ALGORITHM` (enum: TFIDF|EMBEDDING|HYBRID, default: HYBRID) — Which algorithm to use
+- `MENTOR_MAX_LOAD_DEFAULT` (int, default: 5) — Default max students per mentor
+- `APPOINTMENT_ADVANCE_NOTICE_DAYS` (int, default: 5) — Min days to schedule appointment before review
+- `EMBEDDING_MODEL` (string, default: sentence-transformers/all-MiniLM-L6-v2) — SBERT model for embeddings
 
 Store these in environment variables or a secure settings file; never commit secrets to source control.
 
