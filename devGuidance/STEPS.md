@@ -1,4 +1,5 @@
 # FYP Management System - Development Steps
+### This will be update throughout the project development, so that any new developer will be able to understand how the project was developed from codes, commands to packages and thier configurations.
 
 ## Phase 1: Project Setup & Infrastructure
 
@@ -8,9 +9,34 @@
 - [x] **1.4** Define mentor assignment strategy
 - [x] **1.5** Create requirements.txt with all dependencies
 - [x] **1.6** Fix inconsistencies between schema, README, and documentation
-- [ ] **1.7** Initialize Django project structure (manage.py, settings, urls, wsgi)
-- [ ] **1.8** Create Django apps (core, projects, mentors, appointments, admin_dashboard)
-- [ ] **1.9** Set up PostgreSQL database connection and pgvector extension
+- [x] **1.7** Initialize Django project structure (manage.py, settings, urls, wsgi)
+
+    ```
+    django-admin startproject fyp
+    ```
+
+- [x] **1.8** Create Django apps in root directory (core, projects, mentors, appointments, admin_dashboard)
+    ```
+    fyp\
+    ├── core/
+    ├── projects/
+    ├── mentors/
+    ├── appointments/
+    ├── admin_dashboard/
+    ├── fyp/
+    └── manage.py
+
+    python manage.py startapp core
+    python manage.py startapp projects
+    python manage.py startapp mentors
+    python manage.py startapp appointments
+    python manage.py startapp admin_dashboard
+    ```
+- [x] **1.9** Set up PostgreSQL database connection and pgvector extension
+    ```
+    winget install --id PostgreSQL.PostgreSQL.16 -e
+    ```
+    
 - [ ] **1.10** Run initial migrations to create tables and indexes
 
 ## Phase 2: Core Models & ORM
