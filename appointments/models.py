@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Q, F
 from django.core.exceptions import ValidationError
 from mentors.models import Mentor, Student
 from projects.models import Project
@@ -28,7 +29,7 @@ class Appointment(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(check=models.Q(end_time__gt=models.F('start_time')), name='valid_time'),
+            models.CheckConstraint(condition=Q(end_time__gt=F('start_time')), name='valid_time'),
         ]
         indexes = [
             models.Index(fields=['mentor', 'student']),
