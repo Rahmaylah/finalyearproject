@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Q
 from pgvector.django import VectorField
 from mentors.models import Mentor, Student
 
@@ -32,7 +33,7 @@ class Project(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(check=models.Q(year__gte=2020), name='valid_year'),
+            models.CheckConstraint(condition=Q(year__gte=2020), name='valid_year'),
         ]
         indexes = [
             models.Index(fields=['year', 'status']),
