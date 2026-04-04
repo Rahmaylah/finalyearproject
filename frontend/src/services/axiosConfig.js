@@ -1,8 +1,16 @@
 import axios from 'axios';
 
-// Create axios instance with default config
+// Dynamically determine the backend URL based on the current host
+// This allows the app to work from any IP/domain (localhost, 192.168.x.x, etc.)
+const getBackendURL = () => {
+  const hostname = window.location.hostname;
+  const backendPort = 8000; // Django backend port
+  return `http://${hostname}:${backendPort}`;
+};
+
+// Create axios instance with dynamic config
 const axiosInstance = axios.create({
-  baseURL: 'http://localhost:8000',
+  baseURL: getBackendURL(),
   withCredentials: true, // CRITICAL: Sends cookies for authentication
   headers: {
     'Content-Type': 'application/json',

@@ -104,6 +104,55 @@ curl -X POST http://localhost:8000/api/projects \
 }
 ```
 
+## Adaptive Networking (Mobile Development)
+
+**Problem:** Network IP addresses change frequently with DHCP, breaking mobile development access.
+
+**Solution:** Automatic IP detection and configuration updates.
+
+### Setup Adaptive Networking
+
+1. **Copy environment template:**
+   ```bash
+   cp .env.example .env
+   ```
+
+2. **Auto-detect and update your current IP:**
+   ```bash
+   python manage.py update_network_config
+   ```
+
+3. **Start servers for network access:**
+   ```bash
+   # Backend - accessible from any device on your network
+   python manage.py runserver 0.0.0.0:8000
+   
+   # Frontend - will automatically connect to backend on same IP
+   cd frontend && npm start
+   ```
+
+4. **Access from mobile devices:**
+   - Find your PC's IP: `python manage.py update_network_config --dry-run`
+   - Open `http://[YOUR_IP]:3000` on your phone/tablet
+
+### How It Works
+
+- **Environment Variables:** Network settings stored in `.env` file
+- **Auto-Detection:** Management command finds your current network IP
+- **Dynamic Frontend:** React app automatically calls backend on same hostname
+- **No Hardcoding:** Configuration adapts when your IP changes
+
+### Troubleshooting
+
+**IP Changed?** Run: `python manage.py update_network_config`
+
+**Connection Issues?** Check:
+- Same WiFi network
+- Firewall allows port 8000
+- Run `python manage.py update_network_config --dry-run` to verify IP
+
+---
+
 ## Key Features
 
 - **Duplicate Detection:** Configurable similarity checks across project titles, objectives, and implementation details.
