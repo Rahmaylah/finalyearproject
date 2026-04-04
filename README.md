@@ -5,11 +5,66 @@
 ## Quick Links
 - [Quick Start](#quick-start) — Get running in 5 min
 - [Key Features](#key-features) — What this system does
+- [Project Structure](#project-structure) — Django app organization
 - [Architecture](#architecture--tech-stack) — Tech stack
 - [API Examples](#api-examples) — Sample requests/responses
 - [Admin Guide](#admin-guide) — Configuration & tuning
 - [Contributing](#contributing) — Development guidelines
 - [Design Docs](#further-reading) — Deep dives (separate files)
+
+## User Roles and Relationships
+
+- **Students**: Create and manage projects. Each student must have a mentor (one-to-many relationship).
+- **Mentors**: Supervise students and projects. One mentor can have multiple students.
+- **Coordinators**: Higher-level admins who manage mentors. Coordinators can also serve as mentors for students.
+- **Relationships**:
+  - Student-Mentor: Direct ForeignKey in User model (`mentor` field). Every student requires a mentor.
+  - Project-Mentor: Indirect via student's mentor (`project.user.mentor`).
+
+## Project Structure
+
+The project follows a modular Django architecture with separate apps for different domains:
+
+```
+fypms/
+├── accounts/              # User management (mentors, students, admins)
+│   ├── models.py          # UserProfile model extending Django User
+│   ├── views.py           # Authentication and profile views
+│   └── admin.py           # User admin interface
+├── projects/              # Project management and duplicate detection
+│   ├── models.py          # Project, ProjectStudent, DuplicateFlag models
+│   ├── utils.py           # Embedding generation and similarity algorithms
+│   └── services.py        # Duplicate detection and mentor assignment logic
+├── api/                   # REST API endpoints
+│   ├── views.py           # API views for CRUD operations
+│   ├── serializers.py     # DRF serializers
+│   └── urls.py            # API URL patterns
+├── admin_dashboard/       # Custom admin interface and configuration
+│   ├── views.py           # Dashboard views and analytics
+│   ├── templates/         # Admin templates
+│   └── static/            # Admin CSS/JS assets
+├── core/                  # Shared utilities and base classes
+│   ├── models.py          # Base models and constants
+│   ├── utils.py           # Common utility functions
+│   └── signals.py         # Django signals
+├── fypms/                 # Main Django project settings
+│   ├── settings.py        # Django settings
+│   ├── urls.py            # Main URL configuration
+│   └── wsgi.py            # WSGI application
+├── static/                # Static files (CSS, JS, images)
+├── templates/             # HTML templates
+├── requirements.txt       # Python dependencies
+├── schema.sql             # Database schema
+└── README.md              # This file
+```
+
+### App Responsibilities
+
+- **accounts**: Handles user authentication, profiles, and role-based permissions for students, mentors, and admins.
+- **projects**: Manages project submissions, student-project relationships, and implements duplicate detection algorithms.
+- **api**: Exposes REST API endpoints for frontend integration and third-party access.
+- **admin_dashboard**: Custom admin interface for system configuration, analytics, and bulk operations.
+- **core**: Contains shared utilities, base models, constants, and common functionality used across apps.
 
 ## Quick Start
 
@@ -55,8 +110,8 @@ curl -X POST http://localhost:8000/api/projects \
 - **Hybrid Algorithm:** Combines sentence embeddings (semantic), full-text search (lexical), and Levenshtein distance (typos).
 - **Configurable Scope:** Search current year or last N years; tune similarity thresholds (0.6–0.8 flags for review, ≥0.8 auto-flags).
 - **Automated Mentor Assignment:** Respects student preferences, balances mentor load, and allows manual override.
+- **Project Type Management:** Admin can define project categories (e.g., Embedded Systems, AI/ML, IoT) via ProjectType model and API.
 - **Admin Dashboard:** Manage settings, review flagged duplicates, and track mentor availability.
-- **Mentee Notifications & Calendar:** Built-in appointment scheduling with reminder notifications.
 
 ## Architecture & Tech Stack
 
@@ -77,9 +132,8 @@ curl -X POST http://localhost:8000/api/projects \
 |--------|-----------|-------|
 | **Student** | id, name, email, reg_no, course_id, mentor_id, created_at | Foreign key to mentor |
 | **Mentor** | id, name, email, created_at | Can be admin; manages multiple students |
-| **Project** | id, title, objectives, year, status, created_at, *_embedding (VECTOR), last_similarity_check | Status: proposed, approved, rejected, completed |
+| **Project** | id, title, project_type, main_objective, specific_objectives, project_description, implementation_details, year, status, created_at, *_embedding (VECTOR), last_similarity_check | Status: proposed, approved, rejected, completed |
 | **Project_Student** | id, project_id, student_id, role, joined_at | Links students to group projects; role: lead/member |
-| **Appointment** | id, mentor_id, student_id, start_time, end_time, status, notes, created_at | Status: proposed, confirmed, completed, cancelled, reschedule_requested |
 
 ### Indexes for Performance
 
