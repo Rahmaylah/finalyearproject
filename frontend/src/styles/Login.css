@@ -36,6 +36,12 @@
   font-size: 0.95rem;
 }
 
+.nit-logo {
+  width: 50%;
+  height: auto;
+  margin-top: 15px;
+}
+
 .login-form {
   margin-bottom: 20px;
 }

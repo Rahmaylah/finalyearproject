@@ -2,6 +2,7 @@ import React, { useState, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import '../styles/Login.css';
+import nitLogo from '../assets/nit.png';
 
 function Login() {
   const [username, setUsername] = useState('');
@@ -54,7 +55,8 @@ function Login() {
       <div className="login-box">
         <div className="login-header">
           <h1>CCT</h1>
-          <p>Final Year Project Management System</p>
+          {/* <p>Final Year Project Management System</p> */}
+          <img src={nitLogo} alt="NIT Logo" className="nit-logo" />
         </div>
 
         <form onSubmit={handleSubmit} className="login-form">
