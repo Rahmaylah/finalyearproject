@@ -48,9 +48,33 @@ export const AuthProvider = ({ children }) => {
       }
     } catch (error) {
       console.error('Login error:', error);
+      
+      // Distinguish between different error types
+      let errorMessage = 'Login failed. Please try again.';
+      let errorType = 'unknown';
+      
+      if (error.response) {
+        // Server responded with an error
+        if (error.response.status === 401 || error.response.status === 400) {
+          errorMessage = error.response.data?.error || 'Invalid username or password';
+          errorType = 'auth';
+        } else if (error.response.status === 500) {
+          errorMessage = 'Server error. Please try again later.';
+          errorType = 'server';
+        } else {
+          errorMessage = error.response.data?.error || 'Login failed. Please try again.';
+          errorType = 'server';
+        }
+      } else if (error.request) {
+        // Request made but no response received (server is down)
+        errorMessage = 'Unable to connect to server. Please check if the server is running.';
+        errorType = 'network';
+      }
+      
       return { 
         success: false, 
-        error: error.response?.data?.error || 'Login failed. Please check your credentials.'
+        error: errorMessage,
+        errorType: errorType
       };
     }
   };

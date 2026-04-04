@@ -38,7 +38,16 @@ function Login() {
           }
         }, 100);
       } else {
-        setError(result.error || 'Login failed');
+        // Display specific error messages based on error type
+        let displayError = result.error || 'Login failed';
+        
+        if (result.errorType === 'network') {
+          displayError = '⚠️ ' + result.error;
+        } else if (result.errorType === 'auth') {
+          displayError = '❌ ' + result.error;
+        }
+        
+        setError(displayError);
       }
     } catch (err) {
       console.error('Login error:', err);

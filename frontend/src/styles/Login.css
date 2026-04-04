@@ -95,3 +95,13 @@
 .alert {
   margin-bottom: 20px;
 }
+
+.alert-danger {
+  background-color: #f8d7da;
+  border-color: #f5c6cb;
+  color: #721c24;
+  padding: 12px 20px;
+  border-radius: 5px;
+  font-weight: 500;
+  line-height: 1.5;
+}
