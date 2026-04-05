@@ -2,7 +2,11 @@ from django.db import models
 from pgvector.django import VectorField
 from django.db.models.signals import post_save
 from django.dispatch import receiver
+from django.utils import timezone
 from accounts.models import User
+import logging
+
+logger = logging.getLogger(__name__)
 
 class ProjectType(models.Model):
     name = models.CharField(max_length=150, unique=True)
@@ -80,11 +84,40 @@ class ProjectUser(models.Model):
 
 
 @receiver(post_save, sender=Project)
-def create_project_user(sender, instance, created, **kwargs):
+def generate_project_embeddings_signal(sender, instance, created, **kwargs):
     """
-    Automatically create a ProjectUser entry when a Project is created.
-    This ensures that the project creator is assigned to their own project.
+    Automatically generate embeddings when a Project is created or updated.
+    Also creates a ProjectUser entry for the project creator.
     """
+    try:
+        from .utils import generate_project_embeddings
+        
+        # Generate embeddings for the project
+        if not instance.combined_embedding:  # Only generate if not already present
+            embeddings = generate_project_embeddings(
+                title=instance.title,
+                objectives=instance.main_objective,
+                description=instance.project_description
+            )
+            
+            if embeddings:
+                instance.title_embedding = embeddings.get('title_embedding')
+                instance.objectives_embedding = embeddings.get('objectives_embedding')
+                instance.combined_embedding = embeddings.get('combined_embedding')
+                instance.last_similarity_check = timezone.now()
+                
+                # Save the embeddings without triggering the signal again
+                Project.objects.filter(id=instance.id).update(
+                    title_embedding=instance.title_embedding,
+                    objectives_embedding=instance.objectives_embedding,
+                    combined_embedding=instance.combined_embedding,
+                    last_similarity_check=instance.last_similarity_check
+                )
+                logger.info(f"Generated embeddings for project {instance.id}: {instance.title}")
+    except Exception as e:
+        logger.error(f"Failed to generate embeddings for project {instance.id}: {e}")
+    
+    # Create ProjectUser entry when project is created
     if created:
         ProjectUser.objects.get_or_create(
             project=instance,
