@@ -1,0 +1,315 @@
+"""
+Duplicate Detection Similarity Algorithms
+
+This module implements hybrid similarity scoring that combines:
+- Semantic similarity using Sentence-BERT embeddings (cosine similarity)
+- Lexical similarity using PostgreSQL trigram matching
+- Configurable weights and thresholds for different similarity types
+"""
+
+import logging
+from typing import List, Dict, Optional, Tuple, Any
+from django.db import connection
+from django.conf import settings
+from .utils import get_embedding_service
+
+logger = logging.getLogger(__name__)
+
+
+class SimilarityScorer:
+    """
+    Service for calculating hybrid similarity scores between projects.
+
+    Combines semantic similarity (embeddings) with lexical similarity (text matching)
+    using configurable weights and thresholds.
+    """
+
+    def __init__(self, embedding_service=None):
+        self._embedding_service = embedding_service
+
+        # Load configuration from settings, but avoid failing when Django settings are not initialized.
+        if getattr(settings, 'configured', False):
+            self.semantic_weight = getattr(settings, 'DUPLICATE_SEMANTIC_WEIGHT', 0.7)
+            self.lexical_weight = getattr(settings, 'DUPLICATE_LEXICAL_WEIGHT', 0.3)
+            self.similarity_threshold = getattr(settings, 'DUPLICATE_SIMILARITY_THRESHOLD', 0.6)
+            self.auto_flag_threshold = getattr(settings, 'DUPLICATE_AUTO_FLAG_THRESHOLD', 0.8)
+        else:
+            self.semantic_weight = 0.7
+            self.lexical_weight = 0.3
+            self.similarity_threshold = 0.6
+            self.auto_flag_threshold = 0.8
+
+        # Validate weights
+        if abs(self.semantic_weight + self.lexical_weight - 1.0) > 0.001:
+            raise ValueError("Semantic and lexical weights must sum to 1.0")
+
+    @property
+    def embedding_service(self):
+        if self._embedding_service is None:
+            self._embedding_service = get_embedding_service()
+        return self._embedding_service
+
+    def calculate_semantic_similarity(self, embedding1: List[float], embedding2: List[float]) -> float:
+        """
+        Calculate semantic similarity using cosine similarity of embeddings.
+
+        Args:
+            embedding1: First embedding vector
+            embedding2: Second embedding vector
+
+        Returns:
+            Semantic similarity score (0.0 to 1.0)
+        """
+        return self.embedding_service.calculate_cosine_similarity(embedding1, embedding2)
+
+    def calculate_lexical_similarity(self, text1: str, text2: str) -> float:
+        """
+        Calculate lexical similarity using PostgreSQL trigram similarity.
+
+        Args:
+            text1: First text string
+            text2: Second text string
+
+        Returns:
+            Lexical similarity score (0.0 to 1.0)
+        """
+        if not text1 or not text2:
+            return 0.0
+
+        try:
+            with connection.cursor() as cursor:
+                # Use PostgreSQL's similarity function (requires pg_trgm extension)
+                cursor.execute("""
+                    SELECT similarity(%s, %s)
+                """, [text1, text2])
+                result = cursor.fetchone()
+                return float(result[0]) if result else 0.0
+        except Exception as e:
+            logger.warning(f"Failed to calculate lexical similarity: {e}")
+            # Fallback to simple Jaccard similarity if pg_trgm is not available
+            return self._fallback_lexical_similarity(text1, text2)
+
+    def _fallback_lexical_similarity(self, text1: str, text2: str) -> float:
+        """
+        Fallback lexical similarity calculation using Jaccard similarity of word sets.
+
+        Args:
+            text1: First text string
+            text2: Second text string
+
+        Returns:
+            Lexical similarity score (0.0 to 1.0)
+        """
+        # Simple word-based Jaccard similarity
+        words1 = set(text1.lower().split())
+        words2 = set(text2.lower().split())
+
+        if not words1 and not words2:
+            return 1.0
+        if not words1 or not words2:
+            return 0.0
+
+        intersection = words1.intersection(words2)
+        union = words1.union(words2)
+
+        return len(intersection) / len(union)
+
+    def calculate_hybrid_similarity(self,
+                                  embedding1: Optional[List[float]],
+                                  embedding2: Optional[List[float]],
+                                  text1: str = "",
+                                  text2: str = "") -> float:
+        """
+        Calculate hybrid similarity combining semantic and lexical approaches.
+
+        Args:
+            embedding1: First embedding vector (optional)
+            embedding2: Second embedding vector (optional)
+            text1: First text for lexical comparison (fallback)
+            text2: Second text for lexical comparison (fallback)
+
+        Returns:
+            Hybrid similarity score (0.0 to 1.0)
+        """
+        # Calculate semantic similarity if embeddings are available
+        semantic_score = 0.0
+        if embedding1 and embedding2:
+            semantic_score = self.calculate_semantic_similarity(embedding1, embedding2)
+        else:
+            # Fallback: use lexical similarity for both components
+            lexical_fallback = self.calculate_lexical_similarity(text1, text2)
+            semantic_score = lexical_fallback
+            logger.debug("Using lexical similarity as fallback for semantic score")
+
+        # Calculate lexical similarity
+        lexical_score = self.calculate_lexical_similarity(text1, text2)
+
+        # Combine scores using weighted average
+        hybrid_score = (self.semantic_weight * semantic_score) + (self.lexical_weight * lexical_score)
+
+        logger.debug(f"Hybrid similarity: semantic={semantic_score:.3f}, lexical={lexical_score:.3f}, combined={hybrid_score:.3f}")
+
+        return hybrid_score
+
+    def find_similar_projects(self,
+                            project_id: int,
+                            title: str,
+                            objectives: str,
+                            title_embedding: Optional[List[float]] = None,
+                            objectives_embedding: Optional[List[float]] = None,
+                            combined_embedding: Optional[List[float]] = None,
+                            limit: int = 10) -> List[Dict[str, Any]]:
+        """
+        Find projects similar to the given project using vector similarity search.
+
+        Args:
+            project_id: ID of the project to exclude from results
+            title: Project title
+            objectives: Project objectives
+            title_embedding: Pre-computed title embedding
+            objectives_embedding: Pre-computed objectives embedding
+            combined_embedding: Pre-computed combined embedding
+            limit: Maximum number of similar projects to return
+
+        Returns:
+            List of similar projects with similarity scores
+        """
+        try:
+            with connection.cursor() as cursor:
+                # Use combined embedding for primary similarity search
+                if combined_embedding:
+                    # Vector similarity search using pgvector
+                    embedding_str = '[' + ','.join(map(str, combined_embedding)) + ']'
+
+                    cursor.execute("""
+                        SELECT
+                            p.id,
+                            p.title,
+                            p.objectives,
+                            p.title_embedding,
+                            p.objectives_embedding,
+                            p.combined_embedding,
+                            1 - (p.combined_embedding <=> %s::vector) as vector_similarity
+                        FROM projects_project p
+                        WHERE p.id != %s
+                        ORDER BY p.combined_embedding <=> %s::vector
+                        LIMIT %s
+                    """, [embedding_str, project_id, embedding_str, limit])
+
+                    similar_projects = []
+                    for row in cursor.fetchall():
+                        proj_id, proj_title, proj_objectives, proj_title_emb, proj_obj_emb, proj_combined_emb, vec_sim = row
+
+                        # Calculate hybrid similarity
+                        hybrid_sim = self.calculate_hybrid_similarity(
+                            combined_embedding, proj_combined_emb,
+                            f"{title} {objectives}", f"{proj_title} {proj_objectives}"
+                        )
+
+                        similar_projects.append({
+                            'id': proj_id,
+                            'title': proj_title,
+                            'objectives': proj_objectives,
+                            'vector_similarity': float(vec_sim),
+                            'hybrid_similarity': hybrid_sim,
+                            'is_potential_duplicate': hybrid_sim >= self.similarity_threshold,
+                            'auto_flag': hybrid_sim >= self.auto_flag_threshold
+                        })
+
+                    return similar_projects
+                else:
+                    # Fallback: lexical similarity only
+                    logger.warning("No embeddings available, using lexical similarity fallback")
+                    return self._find_similar_projects_lexical(project_id, title, objectives, limit)
+
+        except Exception as e:
+            logger.error(f"Failed to find similar projects: {e}")
+            # Fallback to lexical search
+            return self._find_similar_projects_lexical(project_id, title, objectives, limit)
+
+    def _find_similar_projects_lexical(self,
+                                     project_id: int,
+                                     title: str,
+                                     objectives: str,
+                                     limit: int = 10) -> List[Dict[str, Any]]:
+        """
+        Fallback method using lexical similarity when vector search is unavailable.
+
+        Args:
+            project_id: ID of the project to exclude
+            title: Project title
+            objectives: Project objectives
+            limit: Maximum results to return
+
+        Returns:
+            List of similar projects with lexical similarity scores
+        """
+        try:
+            combined_text = f"{title} {objectives}"
+
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    SELECT
+                        p.id,
+                        p.title,
+                        p.objectives,
+                        similarity(%s, p.title || ' ' || p.objectives) as lexical_similarity
+                    FROM projects_project p
+                    WHERE p.id != %s
+                    ORDER BY similarity(%s, p.title || ' ' || p.objectives) DESC
+                    LIMIT %s
+                """, [combined_text, project_id, combined_text, limit])
+
+                similar_projects = []
+                for row in cursor.fetchall():
+                    proj_id, proj_title, proj_objectives, lex_sim = row
+
+                    # For lexical-only search, use lexical score as hybrid score
+                    hybrid_sim = float(lex_sim)
+
+                    similar_projects.append({
+                        'id': proj_id,
+                        'title': proj_title,
+                        'objectives': proj_objectives,
+                        'vector_similarity': None,
+                        'hybrid_similarity': hybrid_sim,
+                        'is_potential_duplicate': hybrid_sim >= self.similarity_threshold,
+                        'auto_flag': hybrid_sim >= self.auto_flag_threshold
+                    })
+
+                return similar_projects
+
+        except Exception as e:
+            logger.error(f"Failed to find similar projects with lexical search: {e}")
+            return []
+
+    def get_similarity_stats(self) -> Dict[str, Any]:
+        """
+        Get statistics about the similarity configuration and thresholds.
+
+        Returns:
+            Dictionary with similarity configuration stats
+        """
+        return {
+            'semantic_weight': self.semantic_weight,
+            'lexical_weight': self.lexical_weight,
+            'similarity_threshold': self.similarity_threshold,
+            'auto_flag_threshold': self.auto_flag_threshold,
+            'embedding_model': self.embedding_service.get_model_info()
+        }
+
+
+# Global service instance
+_similarity_scorer = None
+
+def get_similarity_scorer() -> SimilarityScorer:
+    """
+    Get or create the global similarity scorer instance.
+
+    Returns:
+        SimilarityScorer instance
+    """
+    global _similarity_scorer
+    if _similarity_scorer is None:
+        _similarity_scorer = SimilarityScorer()
+    return _similarity_scorer
