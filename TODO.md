@@ -15,8 +15,8 @@
 
 ---
 
-## 🔴 Phase 2: Duplicate Detection & Intelligence (NOT STARTED)
-### **Status:** Critical feature not yet implemented - embedding generation and duplicate detection logic completely missing
+## 🔴 Phase 2: Duplicate Detection & Intelligence (MODELS EXIST, LOGIC MISSING)
+### **Status:** Models and database schema ready, but embedding generation and duplicate detection algorithms completely missing
 
 #### **Implement Embedding Generation** 
 - [ ] Create `projects/utils.py` with embedding generation functions
@@ -55,7 +55,7 @@
 
 ---
 
-## 🟡 Phase 3: Search & Filtering (PARTIALLY DONE - API exists, needs frontend)
+## 🟡 Phase 3: Search & Filtering (BACKEND API EXISTS, FRONTEND MISSING)
 
 ### **Backend Search (API Layer) - Mostly Complete**
 - [x] Basic project filtering by year, status, is_flagged_duplicate (API supports)
@@ -80,14 +80,14 @@
 
 ---
 
-## 🟡 Phase 4: Frontend Enhancements (PARTIALLY DONE)
+## 🟡 Phase 4: Frontend Enhancements (DASHBOARDS EXIST, NEEDS IMPROVEMENTS)
 
-### **Project Management UI - IN PROGRESS**
-- [x] Project submission form in StudentDashboard (form exists, save needs refinement)
+### **Project Management UI - PARTIALLY DONE**
+- [x] Project submission form in StudentDashboard (form exists, save works)
 - [x] Basic form fields (title, objective, description, implementation)
 - [ ] **Project listing with filters**
-  - [ ] Create `ProjectList.js` component
-  - [ ] Display all projects student can see
+  - [ ] Create `ProjectList.js` component for StudentDashboard
+  - [ ] Display all projects student can see (own + public)
   - [ ] Add year/status filter dropdowns
   - [ ] Pagination for large datasets
 - [ ] **Project detail view**
@@ -95,8 +95,21 @@
   - [ ] Show full project info including mentor name
   - [ ] Display similarity score if flagged
   - [ ] Edit/delete buttons (for owner)
-- [ ] Form validation and error handling
-- [ ] Proper file upload for project attachments (if needed)
+- [ ] Form validation and error handling improvements
+- [ ] File upload for project attachments (if needed)
+
+### **Dashboard Improvements**
+- [ ] Add project counts and statistics to all dashboards
+- [ ] Implement notification system for status changes
+- [ ] Add export functionality for coordinators
+- [ ] Improve mobile responsiveness
+- [ ] Add loading states and error handling throughout
+
+### **Additional Features**
+- [ ] User profile editing (partially implemented in Mentor/Coordinator dashboards)
+- [ ] Password change functionality
+- [ ] Email notifications for status updates
+- [ ] Bulk operations for coordinators (mentor assignment, status updates)
 
 ### **Duplicate Management UI - NOT STARTED**
 - [ ] **Create `DuplicateReview.js` component** (access from all dashboards)
