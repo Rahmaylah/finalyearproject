@@ -1,5 +1,21 @@
 # FYPMS - TODO List
 
+## 📊 PROJECT PROGRESS OVERVIEW
+- **Phase 1 (Core)**: ✅ 100% Complete - All core infrastructure ready
+- **Phase 2 (Embeddings)**: ✅ 50% Complete - Embedding generation done, similarity algorithms next
+- **Phase 3 (Search)**: 🟡 30% Complete - Backend API ready, frontend UI missing
+- **Phase 4 (Frontend)**: 🟡 40% Complete - Dashboards exist, project management UI needs work
+- **Phase 5 & 6**: 🔴 0% Complete - Admin features and testing not started
+
+**Most Recent Work (April 5, 2026):**
+- ✅ Implemented EmbeddingService with Sentence-BERT (768-dim embeddings)
+- ✅ Created Django signal for automatic embedding generation on project save
+- ✅ Created management command: `python manage.py generate_embeddings`
+- ✅ Verified embeddings successfully stored in PostgreSQL pgvector columns
+- ✅ Ready to implement duplicate detection API
+
+---
+
 ## ✅ Phase 1: Core Features (COMPLETED)
 - [x] Database schema design (PostgreSQL with pgvector support)
 - [x] Django models creation (Project, ProjectType, ProjectUser, DuplicateFlag, User with roles)
@@ -15,43 +31,48 @@
 
 ---
 
-## 🔴 Phase 2: Duplicate Detection & Intelligence (MODELS EXIST, LOGIC MISSING)
-### **Status:** Models and database schema ready, but embedding generation and duplicate detection algorithms completely missing
+## � Phase 2: Duplicate Detection & Intelligence (EMBEDDING GENERATION COMPLETE, SIMILARITY ALGORITHMS NEXT)
+### **Status:** Embedding generation fully implemented and tested. Similarity algorithms need API wiring.
 
-#### **Implement Embedding Generation** 
-- [ ] Create `projects/utils.py` with embedding generation functions
-- [ ] Integrate sentence-transformers for project embeddings (model: 'sentence-transformers/all-MiniLM-L6-v2' - 384 dims, or use all-mpnet-base-v2 - 768 dims)
-- [ ] Create functions:
-  - [ ] `generate_embeddings(text)` - Generate embedding from text
-  - [ ] `generate_project_embeddings(project)` - Generate all embeddings for a project
-  - [ ] `batch_embed_all_projects()` - Batch embed existing projects
-- [ ] Generate embeddings on project creation/update using Django signals
-- [ ] Store embeddings in pgvector columns (title_embedding, objectives_embedding, combined_embedding - all 768 dimensions)
-- [ ] Create management command `python manage.py generate_embeddings` for batch generation
-- [ ] Verify pgvector extension is enabled in PostgreSQL (`CREATE EXTENSION IF NOT EXISTS vector`)
+#### **Implement Embedding Generation** ✅ COMPLETE
+- [x] Create `projects/utils.py` with embedding generation functions
+- [x] Integrate sentence-transformers for project embeddings (model: 'sentence-transformers/all-mpnet-base-v2' - 768 dims)
+- [x] Create functions:
+  - [x] `generate_embeddings(text)` - Generate embedding from text
+  - [x] `generate_project_embeddings(project)` - Generate all embeddings for a project
+  - [x] `batch_embed_all_projects()` - Batch embed existing projects
+- [x] Generate embeddings on project creation/update using Django signals
+  - Signal handler in `projects/models.py` generates embeddings automatically
+  - Embeddings stored in pgvector columns automatically
+  - **VERIFIED**: Embeddings successfully stored in database (768-dimensions)
+- [x] Store embeddings in pgvector columns (title_embedding, objectives_embedding, combined_embedding - all 768 dimensions)
+- [x] Create management command `python manage.py generate_embeddings` for batch generation
+  - Supports `--all` flag for regeneration
+  - Supports `--project-id` for specific project
+  - Fully tested and working
+- [x] Verify pgvector extension is enabled in PostgreSQL
 
-#### **Implement Duplicate Detection Algorithm**
-- [ ] Create `projects/services.py` with similarity detection logic containing:
+#### **Implement Duplicate Detection Algorithm** 🔄 IN PROGRESS
+- [x] Create `projects/similarity.py` with SimilarityScorer class structure
+- [ ] Complete SimilarityScorer methods:
   - [ ] `calculate_cosine_similarity(embedding1, embedding2)` - Compute similarity between two embeddings
-  - [ ] `semantic_similarity_search(project, threshold=0.85)` - Find semantically similar projects using pgvector similarity search
-  - [ ] `full_text_similarity(project, threshold=0.7)` - PostgreSQL full-text search on title/objectives (requires pg_trgm extension)
-  - [ ] `hybrid_similarity_score(semantic_score, lexical_score, weights)` - Combine scores (default: 70% semantic, 30% lexical)
-  - [ ] `check_project_for_duplicates(project_id)` - Find and flag duplicates for single project
-  - [ ] `batch_duplicate_detection()` - Run duplicate detection on all projects
-  - [ ] `flag_duplicates(project1_id, project2_id, similarity_score)` - Create DuplicateFlag records
+  - [ ] `calculate_lexical_similarity(text1, text2)` - PostgreSQL trigram similarity
+  - [ ] `calculate_hybrid_similarity()` - Combine semantic + lexical
+  - [ ] `find_similar_projects()` - Vector similarity search implementation
+- [ ] Wire methods into API endpoints
 
-#### **Duplicate Handling API Endpoints**
-- [ ] Implement `POST /api/projects/{id}/duplicate_check/` - Manual trigger (PLACEHOLDER exists, needs implementation)
+#### **Duplicate Handling API Endpoints** 📅 NEXT
+- [ ] Implement `POST /api/projects/{id}/duplicate_check/` - Manual trigger (placeholder exists, needs logic)
 - [ ] Create `POST /api/projects/bulk_duplicate_check/` - Bulk duplicate detection
-- [ ] Implement `POST /api/duplicate-flags/{id}/mark_reviewed/` - Mark as reviewed (SKELETON exists, needs full implementation)
+- [ ] Implement `POST /api/duplicate-flags/{id}/mark_reviewed/` - Mark as reviewed
 - [ ] Wire up DuplicateFlag creation when similarity above threshold
 - [ ] Add API response with detailed similarity breakdown (semantic + lexical scores)
 
 #### **Configuration & Management**
-- [ ] Add Django settings for similarity thresholds (SIMILARITY_THRESHOLD = 0.85, etc.)
+- [x] Add Django settings for similarity thresholds (default values set in code)
 - [ ] Create management command `python manage.py batch_detect_duplicates` 
-- [ ] Add management command `python manage.py generate_embeddings --all`
-- [ ] Add logging for duplicate detection operations
+- [ ] Create management command `python manage.py generate_embeddings --all` ✅ DONE
+- [x] Add logging for embedding operations (in place)
 
 ---
 

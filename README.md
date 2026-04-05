@@ -3,23 +3,19 @@
 **TL;DR:** Automates duplicate-checking and mentor assignment for final-year projects using hybrid similarity detection (embeddings + full-text search) and configurable admin controls.
 
 ## Quick Links
-- [Quick Start](#quick-start) — Get running in 5 min
-- [Key Features](#key-features) — What this system does
-- [Project Structure](#project-structure) — Django app organization
-- [Architecture](#architecture--tech-stack) — Tech stack
-- [API Examples](#api-examples) — Sample requests/responses
-- [Admin Guide](#admin-guide) — Configuration & tuning
-- [Contributing](#contributing) — Development guidelines
-- [Design Docs](#further-reading) — Deep dives (separate files)
+- [Quick Start](#quick-start) - Get running in 5 min
+- [Project Structure](#project-structure) - Django app organization
+- [Key Features](#key-features) - Core functionality
+- [Architecture](#architecture--tech-stack) - Tech stack
+- [Testing](#testing-embedding-generation--working) - Verify embeddings
+- [Configuration](#configuration) - Settings & tuning
+- [Contributing](#contributing) - Development guidelines
 
-## User Roles and Relationships
+## User Roles
 
-- **Students**: Create and manage projects. Each student must have a mentor (one-to-many relationship).
-- **Mentors**: Supervise students and projects. One mentor can have multiple students.
-- **Coordinators**: Higher-level admins who manage mentors. Coordinators can also serve as mentors for students.
-- **Relationships**:
-  - Student-Mentor: Direct ForeignKey in User model (`mentor` field). Every student requires a mentor.
-  - Project-Mentor: Indirect via student's mentor (`project.user.mentor`).
+- **Students**: Create projects, assigned to a mentor (one-to-many relationship)
+- **Mentors**: Supervise students and their projects
+- **Coordinators**: Manage all mentors and system configuration
 
 ## Project Structure
 
@@ -27,44 +23,90 @@ The project follows a modular Django architecture with separate apps for differe
 
 ```
 fypms/
-├── accounts/              # User management (mentors, students, admins)
-│   ├── models.py          # UserProfile model extending Django User
-│   ├── views.py           # Authentication and profile views
-│   └── admin.py           # User admin interface
-├── projects/              # Project management and duplicate detection
-│   ├── models.py          # Project, ProjectStudent, DuplicateFlag models
-│   ├── utils.py           # Embedding generation and similarity algorithms
-│   └── services.py        # Duplicate detection and mentor assignment logic
-├── api/                   # REST API endpoints
-│   ├── views.py           # API views for CRUD operations
-│   ├── serializers.py     # DRF serializers
-│   └── urls.py            # API URL patterns
-├── admin_dashboard/       # Custom admin interface and configuration
-│   ├── views.py           # Dashboard views and analytics
-│   ├── templates/         # Admin templates
-│   └── static/            # Admin CSS/JS assets
-├── core/                  # Shared utilities and base classes
-│   ├── models.py          # Base models and constants
-│   ├── utils.py           # Common utility functions
-│   └── signals.py         # Django signals
-├── fypms/                 # Main Django project settings
-│   ├── settings.py        # Django settings
-│   ├── urls.py            # Main URL configuration
-│   └── wsgi.py            # WSGI application
-├── static/                # Static files (CSS, JS, images)
-├── templates/             # HTML templates
-├── requirements.txt       # Python dependencies
-├── schema.sql             # Database schema
-└── README.md              # This file
+├── accounts/
+│   ├── models.py
+│   ├── views.py
+│   ├── admin.py
+│   ├── apps.py
+│   ├── tests.py
+│   └── migrations/
+├── projects/
+│   ├── models.py
+│   ├── utils.py
+│   ├── utils_minimal.py
+│   ├── similarity.py
+│   ├── views.py
+│   ├── admin.py
+│   ├── apps.py
+│   ├── tests.py
+│   ├── tests/
+│   │   ├── test_similarity.py
+│   │   ├── test_utils.py
+│   │   ├── test_utils_simple.py
+│   │   └── __init__.py
+│   ├── management/
+│   │   └── commands/
+│   │       ├── generate_embeddings.py
+│   │       └── __init__.py
+│   └── migrations/
+├── api/
+│   ├── views.py
+│   ├── serializers.py
+│   ├── urls.py
+│   ├── admin.py
+│   ├── apps.py
+│   ├── tests.py
+│   ├── models.py
+│   └── migrations/
+├── core/
+│   ├── middleware.py
+│   ├── models.py
+│   ├── views.py
+│   ├── admin.py
+│   ├── apps.py
+│   ├── tests.py
+│   └── migrations/
+├── fypms/
+│   ├── settings.py
+│   ├── urls.py
+│   ├── wsgi.py
+│   ├── asgi.py
+│   ├── __init__.py
+│   └── management/
+├── frontend/
+│   ├── src/
+│   │   ├── App.js
+│   │   ├── index.js
+│   │   ├── assets/
+│   │   ├── context/
+│   │   ├── pages/
+│   │   └── services/
+│   ├── public/
+│   ├── package.json
+│   └── README.md
+├── docs/
+│   ├── DUPLICATEDETECTOR_ROADMAP.md
+│   ├── TODO.md
+│   └── duplicacte8todos.md
+├── .env
+├── .env.example
+├── .gitignore
+├── manage.py
+├── requirements.txt
+├── schema.sql
+├── test_embeddings.py
+├── verify_embeddings.py
+├── test_api.py
+├── test_http_api.py
+└── README.md
 ```
 
-### App Responsibilities
+### App Overview
 
-- **accounts**: Handles user authentication, profiles, and role-based permissions for students, mentors, and admins.
-- **projects**: Manages project submissions, student-project relationships, and implements duplicate detection algorithms.
-- **api**: Exposes REST API endpoints for frontend integration and third-party access.
-- **admin_dashboard**: Custom admin interface for system configuration, analytics, and bulk operations.
-- **core**: Contains shared utilities, base models, constants, and common functionality used across apps.
+- **accounts**: User authentication, roles, and permissions
+- **projects**: Projects, embeddings, and duplicate detection
+- **api**: REST API endpoints for all operations
+- **core**: Shared utilities and middleware
 
 ## Quick Start
 
@@ -80,6 +122,8 @@ python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver          # http://localhost:8000
 ```
+
+> **If `pip install -r requirements.txt` fails:** Install packages one by one from `requirements.txt` as fallback (some dependencies may require system libraries or special compilation steps).
 
 **Test the API:**
 ```bash
@@ -104,63 +148,13 @@ curl -X POST http://localhost:8000/api/projects \
 }
 ```
 
-## Adaptive Networking (Mobile Development)
-
-**Problem:** Network IP addresses change frequently with DHCP, breaking mobile development access.
-
-**Solution:** Automatic IP detection and configuration updates.
-
-### Setup Adaptive Networking
-
-1. **Copy environment template:**
-   ```bash
-   cp .env.example .env
-   ```
-
-2. **Auto-detect and update your current IP:**
-   ```bash
-   python manage.py update_network_config
-   ```
-
-3. **Start servers for network access:**
-   ```bash
-   # Backend - accessible from any device on your network
-   python manage.py runserver 0.0.0.0:8000
-   
-   # Frontend - will automatically connect to backend on same IP
-   cd frontend && npm start
-   ```
-
-4. **Access from mobile devices:**
-   - Find your PC's IP: `python manage.py update_network_config --dry-run`
-   - Open `http://[YOUR_IP]:3000` on your phone/tablet
-
-### How It Works
-
-- **Environment Variables:** Network settings stored in `.env` file
-- **Auto-Detection:** Management command finds your current network IP
-- **Dynamic Frontend:** React app automatically calls backend on same hostname
-- **No Hardcoding:** Configuration adapts when your IP changes
-
-### Troubleshooting
-
-**IP Changed?** Run: `python manage.py update_network_config`
-
-**Connection Issues?** Check:
-- Same WiFi network
-- Firewall allows port 8000
-- Run `python manage.py update_network_config --dry-run` to verify IP
-
----
-
 ## Key Features
 
-- **Duplicate Detection:** Configurable similarity checks across project titles, objectives, and implementation details.
-- **Hybrid Algorithm:** Combines sentence embeddings (semantic), full-text search (lexical), and Levenshtein distance (typos).
-- **Configurable Scope:** Search current year or last N years; tune similarity thresholds (0.6–0.8 flags for review, ≥0.8 auto-flags).
-- **Automated Mentor Assignment:** Respects student preferences, balances mentor load, and allows manual override.
-- **Project Type Management:** Admin can define project categories (e.g., Embedded Systems, AI/ML, IoT) via ProjectType model and API.
-- **Admin Dashboard:** Manage settings, review flagged duplicates, and track mentor availability.
+- **Embedding Generation**: Automatic 768-dimensional vectors using Sentence-BERT when projects are created
+- **Duplicate Detection**: Hybrid similarity scoring (semantic + lexical) with configurable thresholds
+- **Project Management**: Support for group projects, multiple statuses, and project types
+- **Role-Based Access**: Student, Mentor, and Coordinator roles with appropriate permissions
+- **Auto-Mentor Assignment**: Load-balanced assignment with manual override capability
 
 ## Architecture & Tech Stack
 
@@ -193,217 +187,24 @@ curl -X POST http://localhost:8000/api/projects \
 
 ## Duplicate Detection Design
 
-Goals: detect similar/duplicated project titles, objectives, or implementation descriptions with configurable sensitivity and look-back period.
+**Core Pipeline:**
+1. Project submitted → embeddings generated (Sentence-BERT, 768-dim)
+2. Vector similarity search against existing projects (pgvector)
+3. Combine semantic + lexical scores
+4. Apply thresholds:
+   - Score < 0.6: Auto-approve
+   - 0.6 ≤ score < 0.8: Flag for admin review
+   - Score ≥ 0.8: Auto-flag as duplicate
 
-**Core pipeline (recommended):**
-
-- Preprocessing: normalize case, remove punctuation, stopwords, and perform light stemming.
-
-**Vectorization options (configurable):**
-
-- TF-IDF vectors + cosine similarity (fast, explainable).
-- Sentence embeddings (e.g., SBERT) + cosine similarity (better semantic matching).
-- Character-level Levenshtein for short titles (catch near-duplicates/typos).
-
-Similarity scoring: combine measures (weighted) to produce a single similarity score.
-
-Thresholding: expose a configurable threshold (e.g., 0.75) to classify duplicates; admin can tune per corpus and year window.
-
-History scope: query projects from current year or last N years depending on admin setting.
-
-### Similarity Score Classification
-
-After computing the final similarity score (combined / weighted from embedding, lexical, and edit-distance signals), the system classifies results as follows:
-
-| Similarity Score | System Action |
-|------------------|---------------|
-| < 0.6 | Auto-approve (no duplicate action required) |
-| 0.6 – 0.8 | Flag for admin review (present matches and explainability info) |
-| ≥ 0.8 | Auto-flag as duplicate (prevent submission or require student action) |
-
-**Default Configuration:**
-- `DUPLICATE_SIMILARITY_THRESHOLD = 0.6` (admin review threshold)
-- `DUPLICATE_AUTO_FLAG_THRESHOLD = 0.8` (auto-flag threshold)
-
-These ranges are configurable by the admin; the defaults above provide a balance between minimizing false positives (admins review medium scores) and catching high-confidence duplicates automatically.
-
-### Recommended Pipeline (TF-IDF → SBERT → Decision)
-
-For submissions the system will apply a two-stage pipeline by default:
-
-- TF-IDF similarity (fast lexical filter): quickly retrieve top candidate projects that share lexical overlap or important tokens with the new submission. This stage is very fast and provides explainable token matches for admin review.
-- SBERT similarity (semantic confirmation): compute or reuse precomputed SBERT embeddings for the submission and re-rank the TF-IDF candidates by cosine similarity to confirm semantic similarity and catch paraphrases.
-- Decision + admin review: combine TF-IDF and SBERT signals (with optional Levenshtein/title guard) to compute the final similarity score and apply the classification rules (auto-approve / flag for review / auto-flag duplicate).
-
-**Flow (visual):**
-
-New project submitted ↓ Full-text search similarity (fast lexical filter) ↓ SBERT similarity (semantic confirmation) ↓ Decision + admin review
-
-**Notes:**
-
-- Full-text search stage reduces the number of expensive embedding comparisons and provides lexical evidence.
-- SBERT stage improves recall for rephrased content and reduces false negatives.
-- Weighting between full-text search and SBERT is configurable; tune on a labeled validation set.
-
-**Performance & scaling:**
-
-- **Precomputed embeddings**: SBERT vectors stored in database for instant similarity comparison
-- **Vector indexes**: IVFFlat indexes enable sub-second nearest neighbor searches across thousands of projects
-- **Full-text indexes**: GIN indexes provide fast lexical filtering before semantic analysis
-- **Hybrid pipeline**: Combines fast TF-IDF pre-filtering with precise SBERT similarity
-- **Batch processing**: Compare against multiple candidates simultaneously, not sequentially
-- **ANN optimization**: Approximate nearest neighbor search reduces comparisons from O(n) to O(log n)
-- **Materialized views**: Pre-aggregated statistics for dashboard performance
-- **Automatic triggers**: Maintain embedding update timestamps
-- **Table partitioning**: Ready for horizontal scaling when dataset grows large
-
-### Database Maintenance & Monitoring
-
-**Automated Features:**
-- **Embedding update triggers**: Automatically timestamp when vectors are refreshed
-- **Materialized view refresh**: `REFRESH MATERIALIZED VIEW mv_duplicate_stats;` (run daily)
-- **Index maintenance**: Regular `REINDEX` operations for vector indexes
-
-**Monitoring Queries:**
-```sql
--- Check duplicate detection performance
-SELECT * FROM mv_duplicate_stats;
-
--- Monitor index usage
-SELECT schemaname, tablename, indexname, idx_scan, idx_tup_read, idx_tup_fetch 
-FROM pg_stat_user_indexes 
-WHERE tablename = 'projects';
-
--- Vector index performance
-SELECT * FROM pg_stat_user_indexes 
-WHERE indexname LIKE '%embedding%';
+**Configuration:**
+```python
+DUPLICATE_SIMILARITY_THRESHOLD = 0.6      # Flag for review
+DUPLICATE_AUTO_FLAG_THRESHOLD = 0.8       # Auto-flag
+SEMANTIC_WEIGHT = 0.7                     # 70% semantic, 30% lexical
+SEARCH_YEARS_BACK = 3                     # Check last 3 years
 ```
 
-**Scaling Strategies:**
-- **Partition by year**: When projects > 100K, partition table by academic year
-- **Archive old data**: Move projects older than 5 years to archive tables
-- **Index optimization**: Monitor and adjust IVFFlat index parameters based on query patterns
-
-### Database Query Optimization
-
-**The Problem You Identified:**
-Without proper indexing, duplicate detection would require fetching projects one-by-one:
-```sql
--- INEFFICIENT: Sequential fetching (O(n) time)
-FOR each existing_project IN SELECT * FROM projects LOOP
-    similarity = compare(new_project, existing_project)  -- Slow!
-END LOOP
-```
-
-**The Optimized Solution:**
-```sql
--- EFFICIENT: Bulk vector similarity search (O(log n) time)
-SELECT id, title, 
-       1 - (combined_embedding <=> $new_project_embedding) as similarity_score
-FROM projects 
-WHERE year >= $check_years_back
-ORDER BY combined_embedding <=> $new_project_embedding
-LIMIT 50;  -- Top 50 candidates for detailed analysis
-
--- Plus fast text pre-filtering
-SELECT id FROM projects 
-WHERE to_tsvector('english', title || ' ' || objectives) @@ plainto_tsquery($search_terms)
-LIMIT 100;  -- Quick lexical candidates
-```
-
-**Performance Comparison:**
-- **Naive approach**: 10,000 projects × 100ms comparison = ~17 minutes
-- **Optimized approach**: < 200ms for vector search + < 100ms for text search = ~300ms total
-
-**Explainability:**
-
-- Provide the administrator with the matched fields, similarity score, and top contributing tokens/phrases for each match.
-
-### Potential Issues & Mitigations
-
-While the hybrid duplicate detection pipeline is robust, here are potential challenges and mitigation strategies:
-
-#### **1. Short Text Challenges**
-- **Issue**: Very short titles/objectives may produce false positives due to limited context
-- **Mitigation**: Apply stricter thresholds for short texts or require admin review
-
-#### **2. Domain-Specific Terminology**
-- **Issue**: Technical terms in computer science, engineering, etc. might be flagged as similar when they're standard
-- **Mitigation**: Maintain domain-specific stopword lists + admin whitelist for common technical terms
-
-#### **3. Multilingual or Mixed Content**
-- **Issue**: Projects with code snippets, diagrams, mathematical formulas, or non-English content
-- **Mitigation**: Focus detection on natural language descriptions + manual review for complex multimedia content
-
-#### **4. Evolving Language & Trends**
-- **Issue**: New terminology, emerging technologies, or trending topics might not be well-represented in training data
-- **Mitigation**: Regular model updates with recent academic papers + admin feedback loop for continuous improvement
-
-#### **5. Computational Resource Constraints**
-- **Issue**: SBERT embeddings require significant compute for large datasets
-- **Mitigation**: Use precomputation + ANN indexing (Faiss/Annoy) + fallback to TF-IDF-only mode when needed
-
-#### **6. False Positives from Common Phrases**
-- **Issue**: Generic academic phrases ("literature review", "methodology", "conclusion") trigger matches
-- **Mitigation**: Enhanced preprocessing to filter common academic boilerplate + context-aware weighting
-
-#### **7. Student Gaming Attempts**
-- **Issue**: Deliberate attempts to circumvent detection through minimal rephrasing or synonym substitution
-- **Mitigation**: Multi-signal approach (lexical + semantic + character-level) + admin review of suspicious patterns
-
-#### **8. Performance Degradation Over Time**
-- **Issue**: As dataset grows, similarity checks become slower
-- **Mitigation**: Implement ANN indexing, database partitioning by year, and caching strategies
-
-#### **Implementation Recommendations:**
-- **Start Conservative**: Set higher thresholds initially, adjust based on false positive rates
-- **A/B Testing**: Run parallel pipelines with different algorithms to compare effectiveness
-- **Regular Audits**: Monthly review of flagged projects to identify systemic issues
-- **User Training**: Educate students about academic integrity and plagiarism policies
-
-## Algorithm Details
-
-**Why SBERT (Sentence embeddings)?**
-- Captures semantic meaning, not just word overlap.
-- Trained to bring paraphrases close in vector space.
-- Provides high-quality 768-dim vectors for efficient cosine similarity.
-
-**Why Hybrid (SBERT + TF-IDF + Levenshtein)?**
-- **SBERT**: Catches semantic equivalence and paraphrases.
-- **TF-IDF**: Fast, explainable, provides lexical evidence for admin review.
-- **Levenshtein**: Detects typos and small edits in short titles.
-- Balances speed, accuracy, and transparency.
-
-**How It Works**
-1. Preprocess text (normalize, strip punctuation, tokenize).
-2. Compute/store SBERT embeddings for title, objectives, and combined text.
-3. Run full-text search to retrieve top ~50 lexically similar projects.
-4. Re-rank candidates using vector similarity (cosine distance).
-5. Combine TF-IDF and SBERT scores; apply threshold rules.
-6. Surface flagged items to admin with evidence (matched tokens, score components).
-
-**Storage & Scaling**
-- ~11 KB per project (embeddings + metadata).
-- 100K projects → ~1.15 GB total.
-- Scales via vector indexes (IVFFlat), table partitioning by year, and ANN indexing.
-- Typical duplicate check: < 300ms for retrieval + ranking.
-
-**Fallback Modes (if compute-constrained)**
-- **TF-IDF only**: Fast, explainable, no embeddings needed. Use for small corpora or low compute.
-- **Levenshtein only**: Detects typos in titles; insufficient for semantic matching alone.
-
-**Detecting Rephrases**
-Embeddings map "AI-powered chatbot using transformers" and "Develop conversational bot with neural networks" to nearby vectors despite different wording. This semantic equivalence is automatically detected via cosine similarity. TF-IDF won't catch this—embeddings do.
-
-## Mentor Assignment Design
-
-**Auto-assignment strategy (recommended):**
-
-- Compute topic similarity between project and mentor expertise tags or mentor-profile embeddings.
-- Filter mentors by availability (current load < max_load).
-- Respect student preference list when present — try to match preferences first.
-- Apply load-balancing by selecting the mentor with highest similarity and lowest load.
-- Allow manual override in admin UI; record overrides in MentorAssignment.type = 'manual'.
+See [docs/DUPLICATEDETECTOR_ROADMAP.md](docs/DUPLICATEDETECTOR_ROADMAP.md) for detailed algorithm design and optimization strategies.
 
 ## APIs and Endpoints (suggested)
 
@@ -461,54 +262,95 @@ python manage.py runserver
 - Use a small seed dataset to test duplicate detection logic.
 - Add environment variables for database connection and API keys.
 
+### Testing Embedding Generation ✅ WORKING
+
+The embedding generation system is **fully implemented and tested**. Here's how to verify it's working:
+
+**Quick Test (1 minute):**
+```bash
+# Run the embedding test script
+python test_embeddings.py
+```
+
+This will:
+1. Load the Sentence-BERT model (768-dimensional embeddings)
+2. Generate test embeddings
+3. Create a test project and verify embeddings are stored in the database
+4. Display embedding dimensions and sample values
+
+**Expected Output:**
+```
+✓ Embedding service loaded successfully
+  Model: sentence-transformers/all-mpnet-base-v2
+  Dimensions: 768
+  
+✓ Embeddings generated successfully
+  combined_embedding: 768 dimensions
+  [0.071721, -0.038723, ..., -0.026387]
+  
+✓ Embeddings stored in database!
+```
+
+**Output of "select title, title_embedding from projects_project;"**
+
+![Generated Embeddings Proof](frontend/src/assets/embeddings.png)
+
+**Generate Embeddings for Existing Projects:**
+```bash
+# Generate embeddings only for projects without them
+python manage.py generate_embeddings
+
+# Regenerate all embeddings (useful after model updates)
+python manage.py generate_embeddings --all
+
+# Generate for a specific project ID
+python manage.py generate_embeddings --project-id 123
+```
+
+**Verify Embeddings in Database:**
+```bash
+# Verify embeddings stored in PostgreSQL
+python verify_embeddings.py
+```
+
+**How It Works:**
+1. When you submit a project via the API, a Django signal automatically triggers embedding generation
+2. The `EmbeddingService` class uses Sentence-BERT to generate 768-dimensional vectors  
+3. Embeddings for title, objectives, and combined text are stored in pgvector columns
+4. Embeddings are ready for duplicate detection (next phase)
+
+**Configuration:**
+- Model: `sentence-transformers/all-mpnet-base-v2` (768 dimensions)
+- Dimensions: 768 (stored in `combined_embedding`, `title_embedding`, `objectives_embedding`)
+- Automatic: Generated on project creation/update via Django signals
+- Batch: Use management command for bulk processing
+
+**Troubleshooting:**
+- If embeddings aren't generated: Check logs in `/logs/` directory
+- Model download slow: First run downloads ~438MB model (cached after first use)
+- Database connection error: Verify PostgreSQL pgvector extension: `CREATE EXTENSION IF NOT EXISTS vector;`
+
+---
+
 ## Admin Guide
 
-**Tuning Duplicate Detection Thresholds**
-- **Increase threshold** (0.75 → 0.85) to reduce false positives (fewer manual reviews).
-- **Decrease threshold** (0.75 → 0.65) to catch more potential duplicates (more reviews).
-- **Expand search window**: Set `DUPLICATE_SEARCH_YEARS_BACK=5` to check older projects.
-- **Review flagged projects** monthly; mark confirmed false positives to refine thresholds.
-- **A/B test**: Run TF-IDF vs. hybrid pipelines side-by-side to measure accuracy.
+**Tuning Duplicate Detection:**
+- Increase threshold to reduce false positives, decrease to catch more duplicates
+- Set `DUPLICATE_SEARCH_YEARS_BACK` to control historical check window
+- Monthly audits to refine thresholds based on feedback
+- Start conservative, adjust based on results
 
-**Best Practices**
-- Start with conservative thresholds; adjust based on false positive feedback.
-- Educate students about academic integrity and detection policies.
-- Monthly audits of flagged projects to identify systemic issues.
-- Monitor mentor loads and manage assignments via the Dashboard.
+**Best Practices:**
+- Educate students on academic integrity policies
+- Monitor duplicate flags and mentor loads regularly
+- Maintain domain-specific stopword lists as needed
 
-## Mentor Availability & Appointment Calendar
-
-**Features:**
-- Mentors publish available time slots; students view and request appointments.
-- Mentors approve/decline requests; students propose reschedules (requires mentor approval).
-- System enforces deadlines (e.g., "meetings must be scheduled 5 days before review").
-- In-app and optional email notifications for confirmations, reminders, and cancellations.
-- Appointment history tracked for auditing and compliance.
-
-**Data Model:**
-Appointment entity: `id, mentor_id, student_id, start_time, end_time, status, notes, created_at, updated_at`.  
-Status values: `proposed | confirmed | completed | cancelled | reschedule_requested`.
-
-**Implementation Notes:**
-- Use date/time slots or iCalendar format for calendar backend.
-- Prevent overlapping appointments for the same mentor.
-- Background jobs for reminder notifications and deadline enforcement.
-- UI: calendar view (week/month), notification bell, student confirm/reschedule UX, mentor approval screens.
-
-## Contributing & Extensibility
-
-**Adding a New Duplicate Detection Algorithm:**
-1. Create a module with `compute_embedding(text)` and `similarity(a, b)` interfaces.
-2. Update config switch and database migration to compute/store embeddings for existing records.
-
-**Adding Features:**
-- Maintain API contract stability; document new endpoints.
-- Update Bootstrap templates; follow Django style guide (`black`, `flake8`).
+## Contributing
 
 **Development Workflow:**
-- Submit PRs with description, tests, and any migration scripts.
-- Measure test coverage: preprocessing, scoring, mentor-assignment logic.
-- Performance tests: measure duplicate check latency on realistic dataset sizes.
+- Follow Django/Python style guidelines (use `black`, `flake8`)
+- Submit PRs with tests for new features
+- Document API changes and migration steps
 
 ## Further Reading & Documentation
 
@@ -528,11 +370,6 @@ A: Monthly; review flagged projects and adjust based on false positive/negative 
 **Q: Can students dispute a duplicate flag?**  
 A: Yes; implement an appeal workflow where students provide evidence and admins review.
 
-## Contact & Maintainer
-
-**Maintainer:** Miss Joyce Ringo  
-**Contributing:** Open a PR with tests and migration scripts.  
-**Questions:** See code comments and repository issues.
 
 ---
 

@@ -13,13 +13,14 @@ Our duplicate detection system will be a **hybrid intelligence** that combines t
 
 ## 🗺️ Implementation Roadmap
 
-### **Step 1: Foundation - Embedding Infrastructure**
+### **Step 1: Foundation - Embedding Infrastructure** ✅ COMPLETED
 **Goal**: Set up the AI brain that understands project meaning
 
-**What we'll build:**
-- `projects/utils.py` - Core embedding functions
-- Django signals to auto-generate embeddings when projects are created/updated
-- Management command `generate_embeddings` for batch processing existing projects
+**What we built:**
+- ✅ `projects/utils.py` - Core embedding functions with Sentence-BERT (all-mpnet-base-v2, 768-dim)
+- ✅ Django signals to auto-generate embeddings when projects are created/updated
+- ✅ Management command `generate_embeddings` for batch processing existing projects
+- ✅ Verified working - embeddings stored successfully in PostgreSQL pgvector columns
 
 **How it works:**
 1. When a student submits "AI-powered Chat Bot using Transformers"
@@ -27,14 +28,16 @@ Our duplicate detection system will be a **hybrid intelligence** that combines t
 3. Vectors are stored in PostgreSQL with pgvector extension
 4. Similar projects have "close" vectors in mathematical space
 
-### **Step 2: Similarity Detection Engine**
+### **Step 2: Similarity Detection Engine** 🔄 IN PROGRESS
 **Goal**: Build the algorithms that find duplicates
 
-**What we'll build:**
-- `projects/services.py` with three detection methods:
+**What we're building:**
+- `projects/similarity.py` with SimilarityScorer class (structure exists, needs completion):
   - **Semantic Search**: Vector similarity using cosine distance
   - **Lexical Search**: PostgreSQL full-text search with ranking
   - **Hybrid Scoring**: Weighted combination (70% semantic + 30% lexical)
+
+**Status**: Core class exists with methods, needs wiring into API endpoints
 
 **How it works:**
 ```
@@ -52,13 +55,13 @@ New Project: "Machine Learning for Image Recognition"
    → Final score: 0.85 (above threshold → flag for review)
 ```
 
-### **Step 3: API Integration**
+### **Step 3: API Integration** 📅 NEXT
 **Goal**: Make duplicate detection accessible via REST API
 
-**What we'll build:**
-- `POST /api/projects/{id}/duplicate_check/` - Manual trigger
-- `POST /api/projects/bulk_duplicate_check/` - Process multiple projects
-- `POST /api/duplicate-flags/{id}/mark_reviewed/` - Admin review workflow
+**What needs to be done:**
+- `POST /api/projects/{id}/duplicate_check/` - Manual trigger (placeholder exists, needs implementation)
+- `POST /api/projects/bulk_duplicate_check/` - Process multiple projects (needs creation)
+- `POST /api/duplicate-flags/{id}/mark_reviewed/` - Admin review workflow (skeleton exists)
 
 **How it works:**
 ```
@@ -70,14 +73,17 @@ Student submits project → System automatically:
 5. If similarity < 0.6: Approve automatically
 ```
 
-### **Step 4: Management & Configuration**
+### **Step 4: Management & Configuration** 🔄 PARTIAL
 **Goal**: Make the system tunable and maintainable
 
-**What we'll build:**
-- Django settings for thresholds and weights
-- Management commands for batch operations
-- Logging and monitoring
-- Admin interface for reviewing flagged duplicates
+**What we've built:**
+- ✅ Django settings for thresholds and weights (default values in code)
+- ✅ Management commands for batch operations (`generate_embeddings`)
+- ✅ Logging for embedding generation
+
+**What needs work:**
+- Admin interface for reviewing flagged duplicates (needs Django admin setup)
+- Advanced monitoring and metrics
 
 **Configuration options:**
 ```python
@@ -158,10 +164,23 @@ Project Text → Sentence-BERT → 768D Vector → pgvector → Similarity Searc
 
 ## 📋 Implementation Order
 
-1. **Week 1**: Embedding infrastructure (`utils.py`, signals, management command)
-2. **Week 2**: Similarity algorithms (`services.py`, hybrid scoring)
-3. **Week 3**: API endpoints and integration
-4. **Week 4**: Configuration, testing, and optimization
+1. **Week 1**: ✅ COMPLETED - Embedding infrastructure (`utils.py`, signals, management command)
+   - EmbeddingService class fully implemented with Sentence-BERT
+   - Django signals auto-generate embeddings on project save
+   - Management command `generate_embeddings` created and tested
+   - Verified embeddings stored in database (768-dimensions)
+
+2. **Week 2**: 🔄 IN PROGRESS - Similarity algorithms
+   - SimilarityScorer class structure exists in `similarity.py`
+   - Need to wire into API endpoints
+   - Need to implement duplicate detection logic
+
+3. **Week 3**: 📅 NEXT - API endpoints and integration
+   - Implement `ProjectViewSet.duplicate_check()` action
+   - Wire similarity scoring into responses
+   - Add auto-flagging on project creation
+
+4. **Week 4**: 📅 FUTURE - Configuration, testing, and optimization
 
 This roadmap gives us a smart, scalable duplicate detection system that learns from project content and reduces manual work while maintaining accuracy. The hybrid approach ensures we catch both obvious duplicates and clever rephrasings that students might try.
 
