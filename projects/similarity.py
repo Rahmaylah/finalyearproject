@@ -60,7 +60,27 @@ class SimilarityScorer:
         Returns:
             Semantic similarity score (0.0 to 1.0)
         """
-        return self.embedding_service.calculate_cosine_similarity(embedding1, embedding2)
+        # Check for None or empty embeddings
+        if embedding1 is None or embedding2 is None:
+            return 0.0
+        if len(embedding1) == 0 or len(embedding2) == 0:
+            return 0.0
+
+        # Handle different types of embedding data
+        try:
+            # Convert to list if it's a numpy array
+            if type(embedding1).__name__ == 'ndarray':
+                embedding1 = embedding1.tolist()
+            if type(embedding2).__name__ == 'ndarray':
+                embedding2 = embedding2.tolist()
+
+            # Ensure they're lists of floats
+            vec1 = [float(x) for x in embedding1]
+            vec2 = [float(x) for x in embedding2]
+        except (TypeError, ValueError, AttributeError):
+            return 0.0
+
+        return self.embedding_service.calculate_cosine_similarity(vec1, vec2)
 
     def calculate_lexical_similarity(self, text1: str, text2: str) -> float:
         """
@@ -133,8 +153,12 @@ class SimilarityScorer:
         """
         # Calculate semantic similarity if embeddings are available
         semantic_score = 0.0
-        if embedding1 and embedding2:
-            semantic_score = self.calculate_semantic_similarity(embedding1, embedding2)
+        if embedding1 is not None and embedding2 is not None:
+            try:
+                semantic_score = self.calculate_semantic_similarity(embedding1, embedding2)
+            except Exception as e:
+                logger.warning(f"Failed to calculate semantic similarity: {e}")
+                semantic_score = 0.0
         else:
             # Fallback: use lexical similarity for both components
             lexical_fallback = self.calculate_lexical_similarity(text1, text2)
@@ -177,7 +201,7 @@ class SimilarityScorer:
         try:
             with connection.cursor() as cursor:
                 # Use combined embedding for primary similarity search
-                if combined_embedding:
+                if combined_embedding is not None and len(combined_embedding) > 0:
                     # Vector similarity search using pgvector
                     embedding_str = '[' + ','.join(map(str, combined_embedding)) + ']'
 
@@ -185,32 +209,48 @@ class SimilarityScorer:
                         SELECT
                             p.id,
                             p.title,
-                            p.objectives,
+                            p.main_objective,
+                            p.specific_objectives,
                             p.title_embedding,
                             p.objectives_embedding,
                             p.combined_embedding,
-                            1 - (p.combined_embedding <=> %s::vector) as vector_similarity
+                            CASE WHEN p.combined_embedding IS NOT NULL THEN 1 - (p.combined_embedding <=> %s::vector) ELSE 0 END as vector_similarity
                         FROM projects_project p
-                        WHERE p.id != %s
-                        ORDER BY p.combined_embedding <=> %s::vector
+                        WHERE p.id != %s AND p.combined_embedding IS NOT NULL
+                        ORDER BY CASE WHEN p.combined_embedding IS NOT NULL THEN p.combined_embedding <=> %s::vector ELSE 999 END
                         LIMIT %s
                     """, [embedding_str, project_id, embedding_str, limit])
 
                     similar_projects = []
                     for row in cursor.fetchall():
-                        proj_id, proj_title, proj_objectives, proj_title_emb, proj_obj_emb, proj_combined_emb, vec_sim = row
+                        proj_id, proj_title, proj_main_obj, proj_spec_obj, proj_title_emb, proj_obj_emb, proj_combined_emb, vec_sim = row
+
+                        # Debug: print types
+                        logger.debug(f"proj_combined_emb type: {type(proj_combined_emb)}, combined_embedding type: {type(combined_embedding)}")
+
+                        # Convert JSON specific_objectives to string
+                        proj_objectives = proj_main_obj or ""
+                        if proj_spec_obj:
+                            if isinstance(proj_spec_obj, list):
+                                proj_objectives += " " + " ".join(str(obj) for obj in proj_spec_obj if obj)
+                            elif isinstance(proj_spec_obj, str):
+                                proj_objectives += " " + proj_spec_obj
 
                         # Calculate hybrid similarity
-                        hybrid_sim = self.calculate_hybrid_similarity(
-                            combined_embedding, proj_combined_emb,
-                            f"{title} {objectives}", f"{proj_title} {proj_objectives}"
-                        )
+                        try:
+                            hybrid_sim = self.calculate_hybrid_similarity(
+                                combined_embedding, proj_combined_emb,
+                                f"{title} {objectives}", f"{proj_title} {proj_objectives}"
+                            )
+                        except Exception as e:
+                            logger.warning(f"Failed to calculate hybrid similarity: {e}")
+                            hybrid_sim = 0.0
 
                         similar_projects.append({
                             'id': proj_id,
                             'title': proj_title,
                             'objectives': proj_objectives,
-                            'vector_similarity': float(vec_sim),
+                            'vector_similarity': float(vec_sim) if vec_sim is not None else None,
                             'hybrid_similarity': hybrid_sim,
                             'is_potential_duplicate': hybrid_sim >= self.similarity_threshold,
                             'auto_flag': hybrid_sim >= self.auto_flag_threshold
@@ -252,17 +292,26 @@ class SimilarityScorer:
                     SELECT
                         p.id,
                         p.title,
-                        p.objectives,
-                        similarity(%s, p.title || ' ' || p.objectives) as lexical_similarity
+                        p.main_objective,
+                        p.specific_objectives,
+                        similarity(%s, p.title || ' ' || COALESCE(p.main_objective, '') || ' ' || COALESCE(p.project_description, '')) as lexical_similarity
                     FROM projects_project p
                     WHERE p.id != %s
-                    ORDER BY similarity(%s, p.title || ' ' || p.objectives) DESC
+                    ORDER BY similarity(%s, p.title || ' ' || COALESCE(p.main_objective, '') || ' ' || COALESCE(p.project_description, '')) DESC
                     LIMIT %s
                 """, [combined_text, project_id, combined_text, limit])
 
                 similar_projects = []
                 for row in cursor.fetchall():
-                    proj_id, proj_title, proj_objectives, lex_sim = row
+                    proj_id, proj_title, proj_main_obj, proj_spec_obj, lex_sim = row
+
+                    # Convert JSON specific_objectives to string
+                    proj_objectives = proj_main_obj
+                    if proj_spec_obj:
+                        if isinstance(proj_spec_obj, list):
+                            proj_objectives += " " + " ".join(proj_spec_obj)
+                        else:
+                            proj_objectives += " " + str(proj_spec_obj)
 
                     # For lexical-only search, use lexical score as hybrid score
                     hybrid_sim = float(lex_sim)

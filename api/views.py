@@ -13,6 +13,7 @@ from django.db import models
 
 from accounts.models import User
 from projects.models import Project, ProjectType, ProjectUser, DuplicateFlag
+from projects.similarity import get_similarity_scorer
 
 from .serializers import (
     UserSerializer, ProjectSerializer, ProjectTypeSerializer, ProjectUserSerializer,
@@ -122,17 +123,83 @@ class ProjectViewSet(viewsets.ModelViewSet):
             user=user,
             role='lead'
         )
+
+        # Auto-run duplicate check on project creation
+        try:
+            scorer = get_similarity_scorer()
+            similar_projects = scorer.find_similar_projects(
+                project_id=project.id,
+                title=project.title,
+                objectives=f"{project.main_objective} {project.specific_objectives}",
+                title_embedding=project.title_embedding,
+                objectives_embedding=project.objectives_embedding,
+                combined_embedding=project.combined_embedding,
+                limit=5  # Check fewer on creation
+            )
+
+            # Auto-flag if any high similarity matches
+            for similar in similar_projects:
+                if similar['auto_flag']:
+                    DuplicateFlag.objects.create(
+                        project=project,
+                        similar_project_id=similar['id'],
+                        similarity_score=similar['hybrid_similarity'],
+                        flagged_by=None  # Auto-flagged
+                    )
+                    project.is_flagged_duplicate = True
+                    project.save(update_fields=['is_flagged_duplicate'])
+                    break  # Only flag once per project
+
+        except Exception as e:
+            # Log error but don't fail project creation
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Failed to auto-check duplicates for project {project.id}: {e}")
         
     @action(detail=True, methods=['post'])
     def duplicate_check(self, request, pk=None):
         """
         Manually trigger duplicate detection for a specific project.
+        Returns similar projects with similarity scores.
         """
         project = self.get_object()
-        # TODO: Implement duplicate detection logic here
+        scorer = get_similarity_scorer()
+
+        # Find similar projects
+        similar_projects = scorer.find_similar_projects(
+            project_id=project.id,
+            title=project.title,
+            objectives=f"{project.main_objective} {project.specific_objectives}",
+            title_embedding=project.title_embedding,
+            objectives_embedding=project.objectives_embedding,
+            combined_embedding=project.combined_embedding,
+            limit=10
+        )
+
+        # Auto-flag projects above threshold
+        auto_flagged = []
+        for similar in similar_projects:
+            if similar['auto_flag']:
+                # Create duplicate flag if it doesn't exist
+                flag, created = DuplicateFlag.objects.get_or_create(
+                    project=project,
+                    similar_project_id=similar['id'],
+                    defaults={
+                        'similarity_score': similar['hybrid_similarity'],
+                        'flagged_by': request.user if request.user.is_authenticated else None
+                    }
+                )
+                if created:
+                    auto_flagged.append(similar)
+                    # Mark project as flagged
+                    project.is_flagged_duplicate = True
+                    project.save(update_fields=['is_flagged_duplicate'])
+
         return Response({
-            'message': 'Duplicate check initiated for project',
-            'project_id': project.id
+            'project_id': project.id,
+            'similar_projects': similar_projects,
+            'auto_flagged_count': len(auto_flagged),
+            'total_similar': len(similar_projects)
         })
     
     @action(detail=False, methods=['get'])

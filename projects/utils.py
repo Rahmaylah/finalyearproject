@@ -167,7 +167,9 @@ class EmbeddingService:
             Cosine similarity score between 0 and 1
         """
         try:
-            if not embedding1 or not embedding2:
+            if embedding1 is None or embedding2 is None:
+                return 0.0
+            if len(embedding1) == 0 or len(embedding2) == 0:
                 return 0.0
 
             # Convert to numpy arrays
