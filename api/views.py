@@ -1,3 +1,5 @@
+import logging
+
 from accounts import models
 from rest_framework import viewsets, status
 from rest_framework.decorators import action, api_view
@@ -9,6 +11,7 @@ from django.shortcuts import get_object_or_404
 from django.contrib.auth import authenticate
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
+from django.utils import timezone
 from django.db import models
 
 from accounts.models import User
@@ -200,6 +203,85 @@ class ProjectViewSet(viewsets.ModelViewSet):
             'similar_projects': similar_projects,
             'auto_flagged_count': len(auto_flagged),
             'total_similar': len(similar_projects)
+        })
+    
+    @action(detail=False, methods=['post'])
+    def bulk_duplicate_check(self, request):
+        """
+        Run duplicate detection on multiple projects or all projects.
+        """
+        # Get project IDs from request, or process all if none specified
+        project_ids = request.data.get('project_ids', [])
+        
+        if not project_ids:
+            # Process all projects if no specific IDs provided
+            projects = Project.objects.all()
+        else:
+            projects = Project.objects.filter(id__in=project_ids)
+        
+        scorer = get_similarity_scorer()
+        results = []
+        total_auto_flagged = 0
+        
+        for project in projects:
+            try:
+                # Find similar projects
+                similar_projects = scorer.find_similar_projects(
+                    project_id=project.id,
+                    title=project.title,
+                    objectives=f"{project.main_objective} {project.specific_objectives}",
+                    title_embedding=project.title_embedding,
+                    objectives_embedding=project.objectives_embedding,
+                    combined_embedding=project.combined_embedding,
+                    limit=5  # Limit for bulk processing
+                )
+                
+                # Auto-flag projects above threshold
+                auto_flagged = 0
+                for similar in similar_projects:
+                    if similar['auto_flag']:
+                        # Create duplicate flag if it doesn't exist
+                        flag, created = DuplicateFlag.objects.get_or_create(
+                            project=project,
+                            similar_project_id=similar['id'],
+                            defaults={
+                                'similarity_score': similar['hybrid_similarity'],
+                                'flagged_by': request.user if request.user.is_authenticated else None
+                            }
+                        )
+                        if created:
+                            auto_flagged += 1
+                            total_auto_flagged += 1
+                            # Mark project as flagged
+                            project.is_flagged_duplicate = True
+                            project.save(update_fields=['is_flagged_duplicate'])
+                
+                # Update last similarity check timestamp
+                project.last_similarity_check = timezone.now()
+                project.save(update_fields=['last_similarity_check'])
+                
+                results.append({
+                    'project_id': project.id,
+                    'project_title': project.title,
+                    'similar_projects_found': len(similar_projects),
+                    'auto_flagged': auto_flagged,
+                    'processed': True
+                })
+                
+            except Exception as e:
+                logger = logging.getLogger(__name__)
+                logger.error(f"Failed to process project {project.id}: {e}")
+                results.append({
+                    'project_id': project.id,
+                    'project_title': project.title,
+                    'error': str(e),
+                    'processed': False
+                })
+        
+        return Response({
+            'total_projects_processed': len(results),
+            'total_auto_flagged': total_auto_flagged,
+            'results': results
         })
     
     @action(detail=False, methods=['get'])
