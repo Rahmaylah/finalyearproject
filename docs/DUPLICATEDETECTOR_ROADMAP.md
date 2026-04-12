@@ -170,17 +170,18 @@ Project Text → Sentence-BERT → 768D Vector → pgvector → Similarity Searc
    - Management command `generate_embeddings` created and tested
    - Verified embeddings stored in database (768-dimensions)
 
-2. **Week 2**: 🔄 IN PROGRESS - Similarity algorithms
-   - SimilarityScorer class structure exists in `similarity.py`
-   - Need to wire into API endpoints
-   - Need to implement duplicate detection logic
+2. **Week 2**: ✅ COMPLETED - Similarity algorithms
+   - ✅ SimilarityScorer class fully implemented in `similarity.py`
+   - ✅ Hybrid scoring combines semantic (70%) + lexical (30%)
+   - ✅ Fixed pgvector normalization to handle JSON string format from raw SQL
 
-3. **Week 3**: 📅 NEXT - API endpoints and integration
-   - Implement `ProjectViewSet.duplicate_check()` action
-   - Wire similarity scoring into responses
-   - Add auto-flagging on project creation
+3. **Week 3**: ✅ COMPLETED - API endpoints and integration
+   - ✅ Implemented `ProjectViewSet.duplicate_check()` action with full scoring
+   - ✅ Implemented `bulk_duplicate_check()` endpoint for batch processing
+   - ✅ Moved duplicate check into post_save signal for auto-flagging on all creation methods
+   - ✅ Admin panel enhanced with color-coded scores and similar projects display
 
-4. **Week 4**: 📅 FUTURE - Configuration, testing, and optimization
+4. **Week 4**: 📅 NEXT - Testing, optimization, and documentation
 
 This roadmap gives us a smart, scalable duplicate detection system that learns from project content and reduces manual work while maintaining accuracy. The hybrid approach ensures we catch both obvious duplicates and clever rephrasings that students might try.
 

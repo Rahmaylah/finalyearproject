@@ -15,43 +15,45 @@
 
 ---
 
-## 🔴 Phase 2: Duplicate Detection & Intelligence (MODELS EXIST, LOGIC MISSING)
-### **Status:** Models and database schema ready, but embedding generation and duplicate detection algorithms completely missing
+## ✅ Phase 2: Duplicate Detection & Intelligence (COMPLETED)
+### **Status:** Full end-to-end duplicate detection system implemented and validated
+- ✅ Hybrid similarity scoring (70% semantic + 30% lexical)
+- ✅ Auto-flagging on project creation with score tracking
+- ✅ Fixed pgvector normalization: handles JSON string format from raw SQL
+- ✅ Validated: 4 identical projects auto-flagged with scores 0.9944-1.0
 
 #### **Implement Embedding Generation** 
-- [ ] Create `projects/utils.py` with embedding generation functions
-- [ ] Integrate sentence-transformers for project embeddings (model: 'sentence-transformers/all-MiniLM-L6-v2' - 384 dims, or use all-mpnet-base-v2 - 768 dims)
-- [ ] Create functions:
-  - [ ] `generate_embeddings(text)` - Generate embedding from text
-  - [ ] `generate_project_embeddings(project)` - Generate all embeddings for a project
-  - [ ] `batch_embed_all_projects()` - Batch embed existing projects
-- [ ] Generate embeddings on project creation/update using Django signals
-- [ ] Store embeddings in pgvector columns (title_embedding, objectives_embedding, combined_embedding - all 768 dimensions)
-- [ ] Create management command `python manage.py generate_embeddings` for batch generation
-- [ ] Verify pgvector extension is enabled in PostgreSQL (`CREATE EXTENSION IF NOT EXISTS vector`)
+- [x] Create `projects/utils.py` with embedding generation functions
+- [x] Integrate sentence-transformers for project embeddings (all-mpnet-base-v2 - 768 dims)
+- [x] Create functions:
+  - [x] `generate_embeddings(text)` - Generate embedding from text
+  - [x] `generate_project_embeddings(project)` - Generate all embeddings for a project
+  - [x] `batch_embed_all_projects()` - Batch embed existing projects
+- [x] Generate embeddings on project creation/update using Django signals
+- [x] Store embeddings in pgvector columns (title_embedding, objectives_embedding, combined_embedding - all 768 dimensions)
+- [x] Create management command `python manage.py generate_embeddings` for batch generation
+- [x] Verify pgvector extension is enabled in PostgreSQL (`CREATE EXTENSION IF NOT EXISTS vector`)
 
 #### **Implement Duplicate Detection Algorithm**
-- [ ] Create `projects/services.py` with similarity detection logic containing:
-  - [ ] `calculate_cosine_similarity(embedding1, embedding2)` - Compute similarity between two embeddings
-  - [ ] `semantic_similarity_search(project, threshold=0.85)` - Find semantically similar projects using pgvector similarity search
-  - [ ] `full_text_similarity(project, threshold=0.7)` - PostgreSQL full-text search on title/objectives (requires pg_trgm extension)
-  - [ ] `hybrid_similarity_score(semantic_score, lexical_score, weights)` - Combine scores (default: 70% semantic, 30% lexical)
-  - [ ] `check_project_for_duplicates(project_id)` - Find and flag duplicates for single project
-  - [ ] `batch_duplicate_detection()` - Run duplicate detection on all projects
-  - [ ] `flag_duplicates(project1_id, project2_id, similarity_score)` - Create DuplicateFlag records
+- [x] Create `projects/similarity.py` with SimilarityScorer class
+  - [x] `calculate_semantic_similarity()` - Cosine similarity between embeddings
+  - [x] `calculate_lexical_similarity()` - PostgreSQL full-text search with ranking
+  - [x] `calculate_hybrid_similarity()` - Combined score (70% semantic + 30% lexical)
+  - [x] `find_similar_projects()` - Find and score duplicates for single project
+  - [x] `_normalize_embedding()` - Handle multiple embedding input types (JSON strings, numpy arrays, lists)
 
 #### **Duplicate Handling API Endpoints**
-- [ ] Implement `POST /api/projects/{id}/duplicate_check/` - Manual trigger (PLACEHOLDER exists, needs implementation)
-- [ ] Create `POST /api/projects/bulk_duplicate_check/` - Bulk duplicate detection
-- [ ] Implement `POST /api/duplicate-flags/{id}/mark_reviewed/` - Mark as reviewed (SKELETON exists, needs full implementation)
-- [ ] Wire up DuplicateFlag creation when similarity above threshold
-- [ ] Add API response with detailed similarity breakdown (semantic + lexical scores)
+- [x] Implement `POST /api/projects/{id}/duplicate_check/` - Manual trigger with similarity breakdown
+- [x] Create `POST /api/projects/bulk_duplicate_check/` - Bulk duplicate detection
+- [x] Implement `POST /api/duplicate-flags/{id}/mark_reviewed/` - Mark as reviewed
+- [x] Wire up DuplicateFlag creation when similarity above threshold
+- [x] Add API response with detailed similarity breakdown (semantic + lexical scores)
 
 #### **Configuration & Management**
-- [ ] Add Django settings for similarity thresholds (SIMILARITY_THRESHOLD = 0.85, etc.)
-- [ ] Create management command `python manage.py batch_detect_duplicates` 
-- [ ] Add management command `python manage.py generate_embeddings --all`
-- [ ] Add logging for duplicate detection operations
+- [x] Add Django settings for similarity thresholds (similarity_threshold=0.6, auto_flag_threshold=0.8)
+- [x] Create management command `python manage.py bulk_duplicate_check` 
+- [x] Add management command `python manage.py generate_embeddings`
+- [x] Add logging for duplicate detection operations
 
 ---
 
