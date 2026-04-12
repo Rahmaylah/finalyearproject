@@ -3,10 +3,24 @@ from accounts.models import User
 from projects.models import Project, ProjectType, ProjectUser, DuplicateFlag
 
 
-class MentorMiniSerializer(serializers.ModelSerializer):
+class StudentMiniSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ['id', 'username', 'first_name', 'middle_name', 'last_name', 'email', 'role']
+        fields = ['id', 'username', 'first_name', 'middle_name', 'last_name', 'email', 'role', 'registration_number']
+
+
+class MentorMiniSerializer(serializers.ModelSerializer):
+    students = serializers.SerializerMethodField()
+
+    def get_students(self, obj):
+        if obj.role in ['mentor', 'coordinator']:
+            students = obj.students.filter(role='student')
+            return StudentMiniSerializer(students, many=True).data
+        return []
+
+    class Meta:
+        model = User
+        fields = ['id', 'username', 'first_name', 'middle_name', 'last_name', 'email', 'role', 'students']
 
 
 class UserSerializer(serializers.ModelSerializer):
