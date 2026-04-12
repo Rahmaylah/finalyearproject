@@ -87,13 +87,16 @@ class ProjectUser(models.Model):
 def generate_project_embeddings_signal(sender, instance, created, **kwargs):
     """
     Automatically generate embeddings when a Project is created or updated.
+    Auto-check for duplicates after embeddings are generated.
     Also creates a ProjectUser entry for the project creator.
     """
     try:
         from .utils import generate_project_embeddings
+        from .similarity import get_similarity_scorer
         
         # Generate embeddings for the project
-        if not instance.combined_embedding:  # Only generate if not already present
+        embeddings_generated = False
+        if instance.combined_embedding is None:  # Only generate if not already present
             embeddings = generate_project_embeddings(
                 title=instance.title,
                 objectives=instance.main_objective,
@@ -113,7 +116,59 @@ def generate_project_embeddings_signal(sender, instance, created, **kwargs):
                     combined_embedding=instance.combined_embedding,
                     last_similarity_check=instance.last_similarity_check
                 )
+                embeddings_generated = True
                 logger.info(f"Generated embeddings for project {instance.id}: {instance.title}")
+        
+        # Auto-check for duplicates after embeddings are available
+        if instance.combined_embedding is not None and (embeddings_generated or created):
+            try:
+                scorer = get_similarity_scorer()
+                
+                # Convert embeddings to lists if needed
+                title_emb = instance.title_embedding.tolist() if hasattr(instance.title_embedding, 'tolist') else (list(instance.title_embedding) if instance.title_embedding else None)
+                obj_emb = instance.objectives_embedding.tolist() if hasattr(instance.objectives_embedding, 'tolist') else (list(instance.objectives_embedding) if instance.objectives_embedding else None)
+                combined_emb = instance.combined_embedding.tolist() if hasattr(instance.combined_embedding, 'tolist') else (list(instance.combined_embedding) if instance.combined_embedding else None)
+                
+                # Find similar projects
+                similar_projects = scorer.find_similar_projects(
+                    project_id=instance.id,
+                    title=instance.title,
+                    objectives=f"{instance.main_objective}",
+                    title_embedding=title_emb,
+                    objectives_embedding=obj_emb,
+                    combined_embedding=combined_emb,
+                    limit=5
+                )
+                
+                # Auto-flag if any high similarity matches found
+                if similar_projects:
+                    max_similarity = max(s['hybrid_similarity'] for s in similar_projects)
+                    
+                    # Update project with score and any flags
+                    for similar in similar_projects:
+                        if similar['auto_flag']:
+                            # Create duplicate flag if it doesn't exist
+                            DuplicateFlag.objects.get_or_create(
+                                project=instance,
+                                similar_project_id=similar['id'],
+                                defaults={
+                                    'similarity_score': similar['hybrid_similarity'],
+                                }
+                            )
+                            instance.is_flagged_duplicate = True
+                    
+                    # Update project with the highest similarity score
+                    Project.objects.filter(id=instance.id).update(
+                        duplicate_check_score=max_similarity,
+                        is_flagged_duplicate=instance.is_flagged_duplicate
+                    )
+                    
+                    if instance.is_flagged_duplicate:
+                        logger.info(f"Project {instance.id} auto-flagged with similarity score {max_similarity:.3f}")
+                        
+            except Exception as e:
+                logger.warning(f"Auto-duplicate check failed for project {instance.id}: {e}")
+    
     except Exception as e:
         logger.error(f"Failed to generate embeddings for project {instance.id}: {e}")
     

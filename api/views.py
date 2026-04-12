@@ -130,13 +130,19 @@ class ProjectViewSet(viewsets.ModelViewSet):
         # Auto-run duplicate check on project creation
         try:
             scorer = get_similarity_scorer()
+            
+            # Convert embeddings from numpy arrays to lists if needed
+            title_emb = project.title_embedding.tolist() if hasattr(project.title_embedding, 'tolist') else (list(project.title_embedding) if project.title_embedding else None)
+            obj_emb = project.objectives_embedding.tolist() if hasattr(project.objectives_embedding, 'tolist') else (list(project.objectives_embedding) if project.objectives_embedding else None)
+            combined_emb = project.combined_embedding.tolist() if hasattr(project.combined_embedding, 'tolist') else (list(project.combined_embedding) if project.combined_embedding else None)
+            
             similar_projects = scorer.find_similar_projects(
                 project_id=project.id,
                 title=project.title,
                 objectives=f"{project.main_objective} {project.specific_objectives}",
-                title_embedding=project.title_embedding,
-                objectives_embedding=project.objectives_embedding,
-                combined_embedding=project.combined_embedding,
+                title_embedding=title_emb,
+                objectives_embedding=obj_emb,
+                combined_embedding=combined_emb,
                 limit=5  # Check fewer on creation
             )
 
@@ -150,7 +156,8 @@ class ProjectViewSet(viewsets.ModelViewSet):
                         flagged_by=None  # Auto-flagged
                     )
                     project.is_flagged_duplicate = True
-                    project.save(update_fields=['is_flagged_duplicate'])
+                    project.duplicate_check_score = similar['hybrid_similarity']
+                    project.save(update_fields=['is_flagged_duplicate', 'duplicate_check_score'])
                     break  # Only flag once per project
 
         except Exception as e:
@@ -168,14 +175,19 @@ class ProjectViewSet(viewsets.ModelViewSet):
         project = self.get_object()
         scorer = get_similarity_scorer()
 
+        # Convert embeddings from numpy arrays to lists if needed
+        title_emb = project.title_embedding.tolist() if hasattr(project.title_embedding, 'tolist') else (list(project.title_embedding) if project.title_embedding else None)
+        obj_emb = project.objectives_embedding.tolist() if hasattr(project.objectives_embedding, 'tolist') else (list(project.objectives_embedding) if project.objectives_embedding else None)
+        combined_emb = project.combined_embedding.tolist() if hasattr(project.combined_embedding, 'tolist') else (list(project.combined_embedding) if project.combined_embedding else None)
+
         # Find similar projects
         similar_projects = scorer.find_similar_projects(
             project_id=project.id,
             title=project.title,
             objectives=f"{project.main_objective} {project.specific_objectives}",
-            title_embedding=project.title_embedding,
-            objectives_embedding=project.objectives_embedding,
-            combined_embedding=project.combined_embedding,
+            title_embedding=title_emb,
+            objectives_embedding=obj_emb,
+            combined_embedding=combined_emb,
             limit=10
         )
 
@@ -197,6 +209,16 @@ class ProjectViewSet(viewsets.ModelViewSet):
                     # Mark project as flagged
                     project.is_flagged_duplicate = True
                     project.save(update_fields=['is_flagged_duplicate'])
+
+        # Update duplicate check score with highest similarity
+        if similar_projects:
+            max_similarity = max(s['hybrid_similarity'] for s in similar_projects)
+            project.duplicate_check_score = max_similarity
+            project.save(update_fields=['duplicate_check_score'])
+
+        # Update last similarity check timestamp
+        project.last_similarity_check = timezone.now()
+        project.save(update_fields=['last_similarity_check'])
 
         return Response({
             'project_id': project.id,
@@ -225,14 +247,19 @@ class ProjectViewSet(viewsets.ModelViewSet):
         
         for project in projects:
             try:
+                # Convert embeddings from numpy arrays to lists if needed
+                title_emb = project.title_embedding.tolist() if hasattr(project.title_embedding, 'tolist') else (list(project.title_embedding) if project.title_embedding else None)
+                obj_emb = project.objectives_embedding.tolist() if hasattr(project.objectives_embedding, 'tolist') else (list(project.objectives_embedding) if project.objectives_embedding else None)
+                combined_emb = project.combined_embedding.tolist() if hasattr(project.combined_embedding, 'tolist') else (list(project.combined_embedding) if project.combined_embedding else None)
+
                 # Find similar projects
                 similar_projects = scorer.find_similar_projects(
                     project_id=project.id,
                     title=project.title,
                     objectives=f"{project.main_objective} {project.specific_objectives}",
-                    title_embedding=project.title_embedding,
-                    objectives_embedding=project.objectives_embedding,
-                    combined_embedding=project.combined_embedding,
+                    title_embedding=title_emb,
+                    objectives_embedding=obj_emb,
+                    combined_embedding=combined_emb,
                     limit=5  # Limit for bulk processing
                 )
                 
@@ -255,6 +282,12 @@ class ProjectViewSet(viewsets.ModelViewSet):
                             # Mark project as flagged
                             project.is_flagged_duplicate = True
                             project.save(update_fields=['is_flagged_duplicate'])
+                
+                # Update duplicate check score with highest similarity
+                if similar_projects:
+                    max_similarity = max(s['hybrid_similarity'] for s in similar_projects)
+                    project.duplicate_check_score = max_similarity
+                    project.save(update_fields=['duplicate_check_score'])
                 
                 # Update last similarity check timestamp
                 project.last_similarity_check = timezone.now()

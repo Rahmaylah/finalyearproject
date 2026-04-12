@@ -1,5 +1,7 @@
 from django.contrib import admin
 from .models import Project, ProjectUser, DuplicateFlag, ProjectType
+from django.db.models import Q
+from django.utils.html import format_html
 
 @admin.register(ProjectType)
 class ProjectTypeAdmin(admin.ModelAdmin):
@@ -11,26 +13,26 @@ from django.utils.safestring import mark_safe
 
 @admin.register(Project)
 class ProjectAdmin(admin.ModelAdmin):
-    list_display = ('title', 'user', 'project_type', 'year', 'status', 'is_flagged_duplicate', 'created_at')
+    list_display = ('title', 'user', 'year', 'status', 'duplicate_check_score', 'is_flagged_duplicate', 'created_at')
     list_filter = ('status', 'year', 'is_flagged_duplicate', 'created_at', 'project_type')
     search_fields = ('title', 'main_objective', 'specific_objectives', 'project_description')
     readonly_fields = (
         'get_title_embedding',
         'get_objectives_embedding',
         'get_combined_embedding',
-        'get_objectives_display'
+        'get_objectives_display',
+        'get_similar_projects'
     )
 
     fieldsets = (
         ('Basic Information', {
             'fields': ('user', 'title', 'project_type', 'main_objective', 'get_objectives_display', 'specific_objectives', 'project_description', 'implementation_details', 'year', 'status')
         }),
+        ('Duplicate Detection', {
+            'fields': ('last_similarity_check', 'is_flagged_duplicate', 'duplicate_check_score', 'get_similar_projects'),
+        }),
         ('Embeddings (Read-only)', {
             'fields': ('get_title_embedding', 'get_objectives_embedding', 'get_combined_embedding'),
-            'classes': ('collapse',),
-        }),
-        ('Duplicate Detection', {
-            'fields': ('last_similarity_check', 'is_flagged_duplicate', 'duplicate_check_score'),
             'classes': ('collapse',),
         }),
     )
@@ -69,6 +71,20 @@ class ProjectAdmin(admin.ModelAdmin):
         return obj.specific_objectives or "None"
     get_objectives_display.short_description = "Specific Objectives (Preview)"
 
+    def get_similar_projects(self, obj):
+        """Display similar projects by similarity score"""
+        similar_flags = DuplicateFlag.objects.filter(project=obj).select_related('similar_project').order_by('-similarity_score')
+        if not similar_flags:
+            return "No similar projects found"
+        
+        html = '<table style="width:100%; border-collapse: collapse;"><tr><th style="border:1px solid #ddd; padding:8px; text-align:left;">Similar Project</th><th style="border:1px solid #ddd; padding:8px; text-align:right;">Score</th></tr>'
+        for flag in similar_flags[:10]:  # Show top 10
+            score_color = '#28a745' if flag.similarity_score >= 0.8 else '#ffc107' if flag.similarity_score >= 0.6 else '#dc3545'
+            html += f'<tr><td style="border:1px solid #ddd; padding:8px;">{flag.similar_project.title}</td><td style="border:1px solid #ddd; padding:8px; text-align:right; color:{score_color}; font-weight:bold;">{flag.similarity_score:.3f}</td></tr>'
+        html += '</table>'
+        return mark_safe(html)
+    get_similar_projects.short_description = "Similar Projects by Score"
+
 @admin.register(ProjectUser)
 class ProjectUserAdmin(admin.ModelAdmin):
     list_display = ('project', 'user', 'role', 'joined_at')
@@ -77,7 +93,45 @@ class ProjectUserAdmin(admin.ModelAdmin):
 
 @admin.register(DuplicateFlag)
 class DuplicateFlagAdmin(admin.ModelAdmin):
-    list_display = ('project', 'similar_project', 'similarity_score', 'reviewed', 'created_at')
-    list_filter = ('reviewed', 'created_at')
+    list_display = ('project_title', 'similar_project_title', 'score_display', 'reviewed', 'created_at')
+    list_filter = ('reviewed', 'created_at', 'similarity_score')
     search_fields = ('project__title', 'similar_project__title')
-    readonly_fields = ('created_at',)
+    readonly_fields = ('created_at', 'project', 'similar_project', 'similarity_score')
+    ordering = ('-similarity_score',)
+
+    fieldsets = (
+        ('Comparison', {
+            'fields': ('project', 'similar_project', 'similarity_score')
+        }),
+        ('Review Status', {
+            'fields': ('reviewed', 'reviewed_by', 'reviewed_at')
+        }),
+        ('Metadata', {
+            'fields': ('created_at',),
+            'classes': ('collapse',)
+        }),
+    )
+
+    def project_title(self, obj):
+        return obj.project.title
+    project_title.short_description = 'Project'
+
+    def similar_project_title(self, obj):
+        return obj.similar_project.title
+    similar_project_title.short_description = 'Similar To'
+
+    def score_display(self, obj):
+        """Display similarity score with color coding"""
+        if obj.similarity_score >= 0.8:
+            color = '#28a745'  # Green - very similar
+        elif obj.similarity_score >= 0.6:
+            color = '#ffc107'  # Yellow - somewhat similar
+        else:
+            color = '#dc3545'  # Red - less similar
+        
+        return format_html(
+            '<span style="color:{}; font-weight:bold;">{:.3f}</span>',
+            color,
+            obj.similarity_score
+        )
+    score_display.short_description = 'Similarity Score'

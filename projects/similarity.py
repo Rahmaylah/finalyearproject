@@ -7,6 +7,7 @@ This module implements hybrid similarity scoring that combines:
 - Configurable weights and thresholds for different similarity types
 """
 
+import json
 import logging
 from typing import List, Dict, Optional, Tuple, Any
 from django.db import connection
@@ -49,6 +50,42 @@ class SimilarityScorer:
             self._embedding_service = get_embedding_service()
         return self._embedding_service
 
+    def _normalize_embedding(self, embedding: Any) -> Optional[List[float]]:
+        """
+        Normalize different embedding input types into a list of floats.
+        """
+        if embedding is None:
+            return None
+
+        if isinstance(embedding, str):
+            try:
+                embedding = json.loads(embedding)
+            except json.JSONDecodeError:
+                return None
+
+        if isinstance(embedding, memoryview):
+            embedding = list(embedding)
+
+        if type(embedding).__name__ == 'ndarray':
+            embedding = embedding.tolist()
+
+        if isinstance(embedding, tuple):
+            embedding = list(embedding)
+
+        if not isinstance(embedding, list):
+            if hasattr(embedding, 'tolist'):
+                try:
+                    embedding = embedding.tolist()
+                except Exception:
+                    return None
+            else:
+                return None
+
+        try:
+            return [float(x) for x in embedding]
+        except (TypeError, ValueError):
+            return None
+
     def calculate_semantic_similarity(self, embedding1: List[float], embedding2: List[float]) -> float:
         """
         Calculate semantic similarity using cosine similarity of embeddings.
@@ -60,21 +97,15 @@ class SimilarityScorer:
         Returns:
             Semantic similarity score (0.0 to 1.0)
         """
-        # Check for None or empty embeddings
+        embedding1 = self._normalize_embedding(embedding1)
+        embedding2 = self._normalize_embedding(embedding2)
+
         if embedding1 is None or embedding2 is None:
             return 0.0
         if len(embedding1) == 0 or len(embedding2) == 0:
             return 0.0
 
-        # Handle different types of embedding data
         try:
-            # Convert to list if it's a numpy array
-            if type(embedding1).__name__ == 'ndarray':
-                embedding1 = embedding1.tolist()
-            if type(embedding2).__name__ == 'ndarray':
-                embedding2 = embedding2.tolist()
-
-            # Ensure they're lists of floats
             vec1 = [float(x) for x in embedding1]
             vec2 = [float(x) for x in embedding2]
         except (TypeError, ValueError, AttributeError):
@@ -236,10 +267,14 @@ class SimilarityScorer:
                             elif isinstance(proj_spec_obj, str):
                                 proj_objectives += " " + proj_spec_obj
 
+                        # Normalize embedding values from raw SQL if needed
+                        proj_combined_emb = self._normalize_embedding(proj_combined_emb)
+                        normalized_combined_embedding = self._normalize_embedding(combined_embedding)
+
                         # Calculate hybrid similarity
                         try:
                             hybrid_sim = self.calculate_hybrid_similarity(
-                                combined_embedding, proj_combined_emb,
+                                normalized_combined_embedding, proj_combined_emb,
                                 f"{title} {objectives}", f"{proj_title} {proj_objectives}"
                             )
                         except Exception as e:
