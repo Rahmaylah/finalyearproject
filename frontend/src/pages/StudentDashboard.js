@@ -138,16 +138,16 @@ function StudentDashboard() {
         status: 'proposed'
       };
 
+      let response;
       if (project && project.id) {
         // Update existing project
-        const response = await axios.put(`/api/projects/${project.id}/`, projectData);
-        setProject(response.data);
+        response = await axios.put(`/api/projects/${project.id}/`, projectData);
       } else {
         // Create new project
-        const response = await axios.post('/api/projects/', projectData);
-        setProject(response.data);
+        response = await axios.post('/api/projects/', projectData);
       }
 
+      setProject(response.data);
       setIsEditing(false);
       alert('Project saved successfully!');
     } catch (error) {
@@ -220,6 +220,26 @@ function StudentDashboard() {
                 <div>
                   <p><strong>Email:</strong> {mentor.email}</p>
                   <p><strong>Role:</strong> {mentor.role}</p>
+                  {mentor?.students && mentor.students.length > 0 && (
+                    <>
+                      <hr />
+                      <h6><strong>Other Students under this Mentor:</strong></h6>
+                      <ul className="list-group list-group-flush">
+                        {mentor.students
+                          .filter(student => student.id !== user?.id)
+                          .map(student => (
+                          <li key={student.id} className="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                              <strong>{student.first_name} {student.last_name}</strong>
+                              <br />
+                              <small className="text-muted">Reg: {student.registration_number}</small>
+                            </div>
+                            <span className="badge bg-primary rounded-pill">{student.role}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
                 </div>
               </>
             )}
