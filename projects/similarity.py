@@ -348,6 +348,17 @@ class SimilarityScorer:
         }
 
 
+# Global function to get a similarity scorer instance
+def get_similarity_scorer() -> SimilarityScorer:
+    """
+    Factory function to create and return a SimilarityScorer instance.
+
+    Returns:
+        Configured SimilarityScorer instance
+    """
+    return SimilarityScorer()
+
+
 # Global service instance
 _similarity_scorer = None
 
