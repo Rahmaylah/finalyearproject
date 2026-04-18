@@ -164,7 +164,7 @@ function StudentDashboard() {
         <div className="container-fluid">
           <span className="navbar-brand d-flex align-items-center">
             <img src={nitLogo} alt="NIT Logo" style={{ width: 40, height: 40, marginRight: 8 }} />
-            <span>FYPMS - Student Portal</span>
+            <span>FYPMS Portal</span>
           </span>
           <div className="dropdown ms-auto">
             <button
@@ -187,7 +187,7 @@ function StudentDashboard() {
         </div>
       </nav>
 
-      <div className="container mt-5" style={{ paddingTop: '20px' }}>
+      <div className="container mt-2" style={{ paddingTop: '10px' }}>
         {/* Card 1: Mentor Information */}
         <div className="card dashboard-card mb-4">
           <div className="card-body">
@@ -197,33 +197,31 @@ function StudentDashboard() {
               alignItems: 'center',
               cursor: mentor ? 'pointer' : 'default'
             }} onClick={() => mentor && setMentorExpanded(!mentorExpanded)}>
-              <div>
+              <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '8px' }}>
                 <h5 className="card-title" style={{ marginBottom: 0 }}>
-                  👨‍🏫 Mentor: {loading ? 'Loading...' : mentor ? `${mentor.first_name} ${mentor.last_name}` : 'Not assigned'}
+                  Mentor: {loading ? 'Loading...' : mentor ? `${mentor.first_name} ${mentor.last_name}` : 'Not assigned'}
                 </h5>
+                {mentor && <small className="text-muted d-block d-md-inline">{mentor.email}</small>}
               </div>
               {mentor && (
                 <span style={{
-                  fontSize: '1.5em',
-                  color: '#007bff',
-                  transform: mentorExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                  transition: 'transform 0.3s ease'
+                  fontSize: '1.0em',
+                  color: '#474d53',
+                  transform: mentorExpanded ? 'rotate(90deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.1s ease'
                 }}>
-                  ▼
+                  ▶
                 </span>
               )}
             </div>
 
             {mentorExpanded && mentor && (
               <>
-                <hr />
-                <div>
-                  <p><strong>Email:</strong> {mentor.email}</p>
-                  <p><strong>Role:</strong> {mentor.role}</p>
+                <div>                  
                   {mentor?.students && mentor.students.length > 0 && (
                     <>
                       <hr />
-                      <h6><strong>Other Students under this Mentor:</strong></h6>
+                      <h6><strong>Fellow mentees:</strong></h6>
                       <ul className="list-group list-group-flush">
                         {mentor.students
                           .filter(student => student.id !== user?.id)
@@ -231,10 +229,8 @@ function StudentDashboard() {
                           <li key={student.id} className="list-group-item d-flex justify-content-between align-items-center">
                             <div>
                               <strong>{student.first_name} {student.last_name}</strong>
-                              <br />
-                              <small className="text-muted">Reg: {student.registration_number}</small>
+                              <small className="text-muted d-block d-md-inline ms-md-2">{student.email}</small>
                             </div>
-                            <span className="badge bg-primary rounded-pill">{student.role}</span>
                           </li>
                         ))}
                       </ul>
