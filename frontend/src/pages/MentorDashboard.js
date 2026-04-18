@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import axios from '../services/axiosConfig';
 import { AuthContext } from '../context/AuthContext';
 import '../styles/Dashboard.css';
+import nitLogo from '../assets/nit.png';
 
 const STATUS_OPTIONS = [
   { value: 'proposed', label: 'Proposed' },
@@ -27,6 +28,7 @@ function MentorDashboard() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileMessage, setProfileMessage] = useState('');
+  const [showUserMenu, setShowUserMenu] = useState(false);
 
   const [mentees, setMentees] = useState([]);
   const [projects, setProjects] = useState([]);
@@ -168,10 +170,41 @@ function MentorDashboard() {
     <div className="dashboard-container mentor-dashboard">
       <nav className="navbar navbar-expand-lg navbar-light bg-white fixed-top">
         <div className="container-fluid">
-          <span className="navbar-brand">FYPMS - Mentor Portal</span>
-          <button className="btn btn-outline-dark ms-auto" onClick={handleLogout}>
-            Logout
-          </button>
+          <span className="navbar-brand d-flex align-items-center">
+            <img src={nitLogo} alt="NIT Logo" style={{ width: 40, height: 40, marginRight: 8 }} />
+            <span>FYPMS</span>
+          </span>
+          <div className="dropdown ms-auto" style={{ cursor: 'pointer' }}>
+            <div
+              style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+              onClick={() => setShowUserMenu((prev) => !prev)}
+              id="userMenuButton"
+              aria-expanded={showUserMenu}
+            >
+              <span style={{ fontSize: '1rem', color: '#333' }}>
+                {profile?.username || profile?.last_name || 'Mentor'}
+              </span>
+              <span style={{ fontSize: '0.8rem', color: '#666' }}>▼</span>
+            </div>
+            <ul className={`dropdown-menu ${showUserMenu ? 'show' : ''}`} style={{ width: '140px', position: 'fixed', right: '0', top: '70px', marginRight: '10px', padding: '5px 0' }} aria-labelledby="userMenuButton">
+              <li>
+                <button className="dropdown-item" style={{ fontSize: '0.9rem', padding: '5px 10px' }} onClick={() => setProfileExpanded((prev) => !prev)}>
+                  Profile
+                </button>
+              </li>
+              <li>
+                <button className="dropdown-item" style={{ fontSize: '0.9rem', padding: '5px 10px' }} onClick={() => alert('Change password feature coming soon')}>
+                  Change Password
+                </button>
+              </li>
+              <li><hr className="dropdown-divider" style={{ margin: '4px 0' }} /></li>
+              <li>
+                <button className="dropdown-item" style={{ fontSize: '0.9rem', padding: '5px 10px' }} onClick={handleLogout}>
+                  Logout
+                </button>
+              </li>
+            </ul>
+          </div>
         </div>
       </nav>
 
