@@ -184,11 +184,11 @@ function MentorDashboard() {
               <span style={{ fontSize: '1rem', color: '#333' }}>
                 {profile?.username || profile?.last_name || 'Mentor'}
               </span>
-              <span style={{ fontSize: '0.8rem', color: '#666' }}>▼</span>
+              <span style={{ fontSize: '0.8rem', color: '#666', transform: showUserMenu ? 'rotate(180deg)' : 'rotate(90deg)', transition: 'transform 0.3s ease', display: 'inline-block' }}>Λ</span>
             </div>
             <ul className={`dropdown-menu ${showUserMenu ? 'show' : ''}`} style={{ width: '140px', position: 'fixed', right: '0', top: '70px', marginRight: '10px', padding: '5px 0' }} aria-labelledby="userMenuButton">
               <li>
-                <button className="dropdown-item" style={{ fontSize: '0.9rem', padding: '5px 10px' }} onClick={() => setProfileExpanded((prev) => !prev)}>
+                <button className="dropdown-item" style={{ fontSize: '0.9rem', padding: '5px 10px' }} onClick={() => { setProfileExpanded(true); setShowUserMenu(false); }}>
                   Profile
                 </button>
               </li>
@@ -208,6 +208,90 @@ function MentorDashboard() {
         </div>
       </nav>
 
+      {/* Profile Modal */}
+      {profileExpanded && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 1000
+        }} onClick={() => setProfileExpanded(false)}>
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '8px',
+            padding: '30px',
+            width: '90%',
+            maxWidth: '500px',
+            boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)'
+          }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h5 style={{ margin: 0 }}>Personal Profile</h5>
+              <button style={{ background: 'none', border: 'none', fontSize: '1.5em', cursor: 'pointer' }} onClick={() => setProfileExpanded(false)}>
+                ✕
+              </button>
+            </div>
+            <hr />
+            <div>
+              <p><strong>First Name:</strong> {profile.first_name || 'N/A'}</p>
+              <p><strong>Last Name:</strong> {profile.last_name || 'N/A'}</p>
+              <div className="mb-3">
+                <label className="form-label">Middle Name</label>
+                <input
+                  type="text"
+                  name="middle_name"
+                  className="form-control"
+                  value={profileDraft.middle_name}
+                  onChange={handleProfileDraftChange}
+                  disabled={!editingProfile}
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label">Email Address</label>
+                <input
+                  type="email"
+                  name="email"
+                  className="form-control"
+                  value={profileDraft.email}
+                  onChange={handleProfileDraftChange}
+                  disabled={!editingProfile}
+                />
+              </div>
+              {editingProfile ? (
+                <div className="d-flex gap-2">
+                  <button className="btn btn-primary" onClick={handleSaveProfile} disabled={profileSaving}>
+                    Save
+                  </button>
+                  <button
+                    className="btn btn-outline-secondary"
+                    onClick={() => {
+                      setEditingProfile(false);
+                      setProfileDraft({
+                        middle_name: profile.middle_name || '',
+                        email: profile.email || ''
+                      });
+                    }}
+                    disabled={profileSaving}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button className="btn btn-secondary" onClick={() => setEditingProfile(true)}>
+                  Edit Details
+                </button>
+              )}
+              {profileMessage && <p className="mt-3 text-success">{profileMessage}</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="container mt-5">
         <div className="welcome-section">
           <h1>
@@ -221,94 +305,7 @@ function MentorDashboard() {
         </div>
 
         <div className="row mt-5">
-          <div className="col-md-6 mb-4">
-            <div className="card dashboard-card">
-              <div className="card-body">
-                <div
-                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
-                  onClick={() => setProfileExpanded((prev) => !prev)}
-                >
-                  <div>
-                    <h5 className="card-title" style={{ marginBottom: 0 }}>👤 Personal Profile</h5>
-                    <p className="card-text">Update your middle name and email address</p>
-                  </div>
-                  <span
-                    style={{
-                      fontSize: '1.5em',
-                      color: '#007bff',
-                      transform: profileExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.3s ease'
-                    }}
-                  >
-                    ▼
-                  </span>
-                </div>
-
-                {profileExpanded && (
-                  <>
-                    <hr />
-                    <div>
-                      <p>
-                        <strong>First Name:</strong> {profile.first_name || 'N/A'}
-                      </p>
-                      <p>
-                        <strong>Last Name:</strong> {profile.last_name || 'N/A'}
-                      </p>
-                      <div className="mb-3">
-                        <label className="form-label">Middle Name</label>
-                        <input
-                          type="text"
-                          name="middle_name"
-                          className="form-control"
-                          value={profileDraft.middle_name}
-                          onChange={handleProfileDraftChange}
-                          disabled={!editingProfile}
-                        />
-                      </div>
-                      <div className="mb-3">
-                        <label className="form-label">Email Address</label>
-                        <input
-                          type="email"
-                          name="email"
-                          className="form-control"
-                          value={profileDraft.email}
-                          onChange={handleProfileDraftChange}
-                          disabled={!editingProfile}
-                        />
-                      </div>
-                      {editingProfile ? (
-                        <div className="d-flex gap-2">
-                          <button className="btn btn-primary" onClick={handleSaveProfile} disabled={profileSaving}>
-                            Save
-                          </button>
-                          <button
-                            className="btn btn-outline-secondary"
-                            onClick={() => {
-                              setEditingProfile(false);
-                              setProfileDraft({
-                                middle_name: profile.middle_name || '',
-                                email: profile.email || ''
-                              });
-                            }}
-                            disabled={profileSaving}
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <button className="btn btn-secondary" onClick={() => setEditingProfile(true)}>
-                          Edit Details
-                        </button>
-                      )}
-                      {profileMessage && <p className="mt-3 text-success">{profileMessage}</p>}
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="col-md-6 mb-4">
+          <div className="col-md-12 mb-4">
             <div className="card dashboard-card">
               <div className="card-body">
                 <div
