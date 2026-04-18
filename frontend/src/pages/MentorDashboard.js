@@ -29,6 +29,14 @@ function MentorDashboard() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileMessage, setProfileMessage] = useState('');
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [passwordData, setPasswordData] = useState({
+    current_password: '',
+    new_password: '',
+    confirm_password: ''
+  });
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState('');
 
   const [mentees, setMentees] = useState([]);
   const [projects, setProjects] = useState([]);
@@ -131,6 +139,61 @@ function MentorDashboard() {
     }
   };
 
+  const handlePasswordChange = (event) => {
+    const { name, value } = event.target;
+    setPasswordData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSavePassword = async () => {
+    if (!user || !user.id) return;
+    setPasswordSaving(true);
+    setPasswordMessage('');
+
+    if (passwordData.new_password !== passwordData.confirm_password) {
+      setPasswordMessage('New passwords do not match.');
+      setPasswordSaving(false);
+      return;
+    }
+
+    if (passwordData.new_password.length < 8) {
+      setPasswordMessage('New password must be at least 8 characters long.');
+      setPasswordSaving(false);
+      return;
+    }
+
+    try {
+      const response = await axios.post('/api/users/set_password/', {
+        current_password: passwordData.current_password,
+        new_password: passwordData.new_password
+      });
+      setPasswordMessage('Password changed successfully.');
+      setPasswordData({
+        current_password: '',
+        new_password: '',
+        confirm_password: ''
+      });
+      setShowChangePassword(false);
+    } catch (error) {
+      console.error('Error changing password:', error);
+      if (error.response && error.response.data) {
+        // Handle different error formats
+        if (error.response.data.error) {
+          setPasswordMessage(error.response.data.error);
+        } else if (error.response.data.detail) {
+          setPasswordMessage(error.response.data.detail);
+        } else {
+          setPasswordMessage('Unable to change password. Please try again.');
+        }
+      } else if (error.message) {
+        setPasswordMessage(`Network error: ${error.message}`);
+      } else {
+        setPasswordMessage('Unable to change password. Please try again.');
+      }
+    } finally {
+      setPasswordSaving(false);
+    }
+  };
+
   const toggleStudents = () => setExpandedStudents((prev) => !prev);
   const toggleProjects = () => setExpandedProjects((prev) => !prev);
 
@@ -193,7 +256,7 @@ function MentorDashboard() {
                 </button>
               </li>
               <li>
-                <button className="dropdown-item" style={{ fontSize: '0.9rem', padding: '5px 10px' }} onClick={() => alert('Change password feature coming soon')}>
+                <button className="dropdown-item" style={{ fontSize: '0.9rem', padding: '5px 10px' }} onClick={() => { setShowChangePassword(true); setShowUserMenu(false); }}>
                   Change Password
                 </button>
               </li>
@@ -287,6 +350,99 @@ function MentorDashboard() {
                 </button>
               )}
               {profileMessage && <p className="mt-3 text-success">{profileMessage}</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Change Password Modal */}
+      {showChangePassword && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 1000
+        }} onClick={() => setShowChangePassword(false)}>
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '8px',
+            padding: '30px',
+            width: '90%',
+            maxWidth: '500px',
+            boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)'
+          }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h5 style={{ margin: 0 }}>Change Password</h5>
+              <button style={{ background: 'none', border: 'none', fontSize: '1.5em', cursor: 'pointer' }} onClick={() => setShowChangePassword(false)}>
+                ✕
+              </button>
+            </div>
+            <hr />
+            <div>
+              <div className="mb-3">
+                <label className="form-label">Current Password</label>
+                <input
+                  type="password"
+                  name="current_password"
+                  className="form-control"
+                  value={passwordData.current_password}
+                  onChange={handlePasswordChange}
+                  placeholder="Enter current password"
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label">New Password</label>
+                <input
+                  type="password"
+                  name="new_password"
+                  className="form-control"
+                  value={passwordData.new_password}
+                  onChange={handlePasswordChange}
+                  placeholder="Enter new password"
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label">Confirm New Password</label>
+                <input
+                  type="password"
+                  name="confirm_password"
+                  className="form-control"
+                  value={passwordData.confirm_password}
+                  onChange={handlePasswordChange}
+                  placeholder="Confirm new password"
+                />
+              </div>
+              <div className="d-flex gap-2">
+                <button className="btn btn-primary" onClick={handleSavePassword} disabled={passwordSaving}>
+                  {passwordSaving ? 'Changing...' : 'Change Password'}
+                </button>
+                <button
+                  className="btn btn-outline-secondary"
+                  onClick={() => {
+                    setShowChangePassword(false);
+                    setPasswordData({
+                      current_password: '',
+                      new_password: '',
+                      confirm_password: ''
+                    });
+                    setPasswordMessage('');
+                  }}
+                  disabled={passwordSaving}
+                >
+                  Cancel
+                </button>
+              </div>
+              {passwordMessage && (
+                <p className={`mt-3 ${passwordMessage.includes('successfully') ? 'text-success' : 'text-danger'}`}>
+                  {passwordMessage}
+                </p>
+              )}
             </div>
           </div>
         </div>
