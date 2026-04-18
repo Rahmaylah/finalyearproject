@@ -261,7 +261,7 @@ function StudentDashboard() {
                   className={`btn ${project ? 'btn-primary' : 'btn-success'}`}
                   onClick={handleEditClick}
                 >
-                  {project ? '✏️ Edit' : '➕ Add Project'}
+                  {project ? '✏️ Edit project' : '➕ Add project'}
                 </button>
               )}
             </div>
@@ -352,7 +352,7 @@ function StudentDashboard() {
               // Display Mode - Project Exists
               <div>
                 <div className="mb-3">
-                  <h5><strong>📌 {project.title}</strong></h5>
+                  <h5><strong>📌Title: {project.title}</strong></h5>
                 </div>
 
                 <div className="mb-2">
@@ -388,17 +388,15 @@ function StudentDashboard() {
                   <p>{project.implementation_details || 'Not specified'}</p>
                 </div>
 
-                <div className="mb-2">
-                  <label className="form-label"><strong>Status:</strong></label>
-                  <p>
-                    <span className="badge bg-info">{project.status}</span>
-                  </p>
+                <div className="mb-2" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <label className="form-label"><strong>Status: </strong></label>                  
+                  <span className="badge bg-secondary">{project.status}</span>
                 </div>
               </div>
             ) : (
               // No Project - Display Message
               <div style={{ textAlign: 'center', padding: '40px 0' }}>
-                <h5>📋 No Project Submitted Yet</h5>
+                <h5>No Project Submitted Yet</h5>
                 <p>Click the "Add Project" button above to submit your first project.</p>
               </div>
             )}
