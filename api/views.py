@@ -41,7 +41,10 @@ class UserViewSet(viewsets.ModelViewSet):
         # If authenticated and staff/superuser, return all users
         elif user.is_staff or user.is_superuser:
             queryset = User.objects.all()
-        # If authenticated regular user, return only themselves
+        # If authenticated regular mentor/coordinator, allow fetching their own students
+        elif user.role in ['mentor', 'coordinator']:
+            queryset = User.objects.filter(id=user.id)
+        # If authenticated regular student, return only themselves
         else:
             queryset = User.objects.filter(id=user.id)
 
@@ -49,7 +52,11 @@ class UserViewSet(viewsets.ModelViewSet):
         role = self.request.query_params.get('role')
 
         if mentor_id is not None:
-            queryset = queryset.filter(mentor_id=mentor_id)
+            # Allow mentors/coordinators to fetch their own students
+            if user.is_staff or user.is_superuser or (user.role in ['mentor', 'coordinator'] and str(user.id) == str(mentor_id)):
+                queryset = User.objects.filter(mentor_id=mentor_id)
+            else:
+                queryset = queryset.none()
         if role is not None:
             queryset = queryset.filter(role=role)
 

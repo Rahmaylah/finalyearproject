@@ -44,7 +44,8 @@ function MentorDashboard() {
   const [loading, setLoading] = useState(true);
   const [expandedStudents, setExpandedStudents] = useState(false);
   const [expandedProjects, setExpandedProjects] = useState(false);
-  const [selectedProjectId, setSelectedProjectId] = useState(null);
+  const [selectedProject, setSelectedProject] = useState(null);
+  const [showProjectDetailsModal, setShowProjectDetailsModal] = useState(false);
   const [projectSaving, setProjectSaving] = useState(false);
   const [projectMessage, setProjectMessage] = useState('');
 
@@ -195,6 +196,7 @@ function MentorDashboard() {
   };
 
   const toggleStudents = () => setExpandedStudents((prev) => !prev);
+
   const toggleProjects = () => setExpandedProjects((prev) => !prev);
 
   const getProjectStudents = (projectId) => {
@@ -203,8 +205,9 @@ function MentorDashboard() {
       .map((relation) => relation.user_name);
   };
 
-  const toggleProjectDetails = (projectId) => {
-    setSelectedProjectId((current) => (current === projectId ? null : projectId));
+  const openProjectDetails = (project) => {
+    setSelectedProject(project);
+    setShowProjectDetailsModal(true);
   };
 
   const handleProjectStatusChange = async (projectId, newStatus) => {
@@ -453,15 +456,19 @@ function MentorDashboard() {
           <h1>
             Welcome back, <span className="role-name">{profile.first_name || profile.username || 'Mentor'}</span>.
           </h1>
-          <p className="lead">
-            Mentees: <strong>{mentees.length}</strong> | Projects: <strong>{projects.length}</strong>
-            <br />
-            Flagged duplicates: <strong>{flaggedProjects.length}</strong>
-          </p>
+          <div className="lead">
+            <div className="d-flex flex-column flex-lg-row align-items-start align-items-lg-center gap-2 gap-lg-4">
+              <div className="d-flex align-items-center gap-3">
+                <span>Mentees: <strong>{mentees.length}</strong></span>
+                <span>Projects: <strong>{projects.length}</strong></span>
+              </div>
+              <span>Flagged duplicates: <strong>{flaggedProjects.length}</strong></span>
+            </div>
+          </div>
         </div>
 
-        <div className="row mt-5">
-          <div className="col-md-12 mb-4">
+        <div className="row mt-2">
+          <div className="col-md-12">
             <div className="card dashboard-card">
               <div className="card-body">
                 <div
@@ -469,15 +476,15 @@ function MentorDashboard() {
                   onClick={toggleStudents}
                 >
                   <div>
-                    <h5 className="card-title" style={{ marginBottom: 0 }}>👥 My Students</h5>
-                    <p className="card-text">See the students assigned to you</p>
+                    <h5 className="card-title" style={{ marginBottom: 0 }}>Mentees</h5>
+                    <p className="card-text">View and manage your assigned students</p>
                   </div>
                   <span
                     style={{
                       fontSize: '1.5em',
-                      color: '#007bff',
-                      transform: expandedStudents ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.3s ease'
+                      color: '#2a2d30',
+                      transform: expandedStudents ? 'rotate(360deg)' : 'rotate(-90deg)',
+                      transition: 'transform 0.05s ease'
                     }}
                   >
                     ▼
@@ -495,7 +502,7 @@ function MentorDashboard() {
                           <li key={student.id} className="mb-3">
                             <strong>{student.first_name} {student.middle_name} {student.last_name}</strong>
                             <br />
-                            <small style={{ color: '#666' }}>@{student.username} | {student.email}</small>
+                            <small style={{ color: '#666' }}>{student.email}</small>
                           </li>
                         ))}
                       </ul>
@@ -509,7 +516,7 @@ function MentorDashboard() {
           </div>
         </div>
 
-        <div className="row mt-4">
+        <div className="row mt-2">
           <div className="col-md-12">
             <div className="card dashboard-card">
               <div className="card-body">
@@ -524,9 +531,9 @@ function MentorDashboard() {
                   <span
                     style={{
                       fontSize: '1.5em',
-                      color: '#007bff',
-                      transform: expandedProjects ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.3s ease'
+                      color: '#2a2d30',
+                      transform: expandedProjects ? 'rotate(360deg)' : 'rotate(-90deg)',
+                      transition: 'transform 0.05s ease'
                     }}
                   >
                     ▼
@@ -547,9 +554,9 @@ function MentorDashboard() {
                               {flaggedProjects.map((project) => (
                                 <div
                                   key={project.id}
-                                  className={`list-group-item ${selectedProjectId === project.id ? 'active' : ''}`}
+                                  className="list-group-item"
                                   style={{ cursor: 'pointer' }}
-                                  onClick={() => toggleProjectDetails(project.id)}
+                                  onClick={() => openProjectDetails(project)}
                                 >
                                   <div className="d-flex justify-content-between align-items-center">
                                     <div>
@@ -564,30 +571,6 @@ function MentorDashboard() {
                                     </div>
                                     <span style={{ fontSize: '1.4em', color: '#007bff' }}>▶</span>
                                   </div>
-                                  {selectedProjectId === project.id && (
-                                    <div className="mt-3">
-                                      <p><strong>Main Objective:</strong> {project.main_objective || 'N/A'}</p>
-                                      <p><strong>Specific Objectives:</strong> {Array.isArray(project.specific_objectives) ? project.specific_objectives.join(', ') : project.specific_objectives || 'N/A'}</p>
-                                      <p><strong>Description:</strong> {project.project_description || 'N/A'}</p>
-                                      <p><strong>Implementation:</strong> {project.implementation_details || 'N/A'}</p>
-                                      <p><strong>Flagged Duplicate:</strong> {project.is_flagged_duplicate ? 'Yes' : 'No'}</p>
-                                      <div className="mb-3">
-                                        <label className="form-label"><strong>Change Status</strong></label>
-                                        <select
-                                          className="form-select"
-                                          value={project.status}
-                                          onChange={(e) => handleProjectStatusChange(project.id, e.target.value)}
-                                          disabled={projectSaving}
-                                        >
-                                          {STATUS_OPTIONS.map((option) => (
-                                            <option key={option.value} value={option.value}>
-                                              {option.label}
-                                            </option>
-                                          ))}
-                                        </select>
-                                      </div>
-                                    </div>
-                                  )}
                                 </div>
                               ))}
                             </div>
@@ -595,15 +578,15 @@ function MentorDashboard() {
                         )}
 
                         <div>
-                          <h6>Other Projects</h6>
+                          <h6>Unflagged Projects</h6>
                           {normalProjects.length > 0 ? (
                             <div className="list-group">
                               {normalProjects.map((project) => (
                                 <div
                                   key={project.id}
-                                  className={`list-group-item ${selectedProjectId === project.id ? 'active' : ''}`}
+                                  className="list-group-item"
                                   style={{ cursor: 'pointer' }}
-                                  onClick={() => toggleProjectDetails(project.id)}
+                                  onClick={() => openProjectDetails(project)}
                                 >
                                   <div className="d-flex justify-content-between align-items-center">
                                     <div>
@@ -618,30 +601,6 @@ function MentorDashboard() {
                                     </div>
                                     <span style={{ fontSize: '1.4em', color: '#007bff' }}>▶</span>
                                   </div>
-                                  {selectedProjectId === project.id && (
-                                    <div className="mt-3">
-                                      <p><strong>Main Objective:</strong> {project.main_objective || 'N/A'}</p>
-                                      <p><strong>Specific Objectives:</strong> {Array.isArray(project.specific_objectives) ? project.specific_objectives.join(', ') : project.specific_objectives || 'N/A'}</p>
-                                      <p><strong>Description:</strong> {project.project_description || 'N/A'}</p>
-                                      <p><strong>Implementation:</strong> {project.implementation_details || 'N/A'}</p>
-                                      <p><strong>Flagged Duplicate:</strong> {project.is_flagged_duplicate ? 'Yes' : 'No'}</p>
-                                      <div className="mb-3">
-                                        <label className="form-label"><strong>Change Status</strong></label>
-                                        <select
-                                          className="form-select"
-                                          value={project.status}
-                                          onChange={(e) => handleProjectStatusChange(project.id, e.target.value)}
-                                          disabled={projectSaving}
-                                        >
-                                          {STATUS_OPTIONS.map((option) => (
-                                            <option key={option.value} value={option.value}>
-                                              {option.label}
-                                            </option>
-                                          ))}
-                                        </select>
-                                      </div>
-                                    </div>
-                                  )}
                                 </div>
                               ))}
                             </div>
@@ -661,6 +620,96 @@ function MentorDashboard() {
           </div>
         </div>
       </div>
+
+      {/* Project Details Modal */}
+      {showProjectDetailsModal && selectedProject && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 1000
+        }} onClick={() => setShowProjectDetailsModal(false)}>
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '8px',
+            padding: '30px',
+            width: '90%',
+            maxWidth: '600px',
+            maxHeight: '80vh',
+            overflow: 'auto',
+            boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)'
+          }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h5 style={{ margin: 0 }}>{selectedProject.title}</h5>
+              <button style={{ background: 'none', border: 'none', fontSize: '1.5em', cursor: 'pointer' }} onClick={() => setShowProjectDetailsModal(false)}>
+                ✕
+              </button>
+            </div>
+            <hr />
+            <div>
+              <div className="mb-3">
+                <p><strong>Status:</strong> {selectedProject.status}</p>
+                <p><strong>Project Type:</strong> {selectedProject.project_type_name || 'N/A'}</p>
+                <p><strong>Year:</strong> {selectedProject.year}</p>
+                <p><strong>Students:</strong> {getProjectStudents(selectedProject.id).join(', ') || 'No students assigned'}</p>
+              </div>
+
+              <div className="mb-3">
+                <p><strong>Main Objective:</strong> {selectedProject.main_objective || 'N/A'}</p>
+              </div>
+
+              <div className="mb-3">
+                <p><strong>Specific Objectives:</strong></p>
+                {Array.isArray(selectedProject.specific_objectives) && selectedProject.specific_objectives.length > 0 ? (
+                  <ul>
+                    {selectedProject.specific_objectives.map((obj, idx) => (
+                      <li key={idx}>{obj}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>N/A</p>
+                )}
+              </div>
+
+              <div className="mb-3">
+                <p><strong>Project Description:</strong> {selectedProject.project_description || 'N/A'}</p>
+              </div>
+
+              <div className="mb-3">
+                <p><strong>Implementation Details:</strong> {selectedProject.implementation_details || 'N/A'}</p>
+              </div>
+
+              <div className="mb-3">
+                <p><strong>Flagged Duplicate:</strong> {selectedProject.is_flagged_duplicate ? 'Yes' : 'No'}</p>
+              </div>
+
+              <div className="mb-3">
+                <label className="form-label"><strong>Change Status</strong></label>
+                <select
+                  className="form-select"
+                  value={selectedProject.status}
+                  onChange={(e) => handleProjectStatusChange(selectedProject.id, e.target.value)}
+                  disabled={projectSaving}
+                >
+                  {STATUS_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {projectMessage && <p className={`mt-3 ${projectMessage.includes('successfully') ? 'text-success' : 'text-danger'}`}>{projectMessage}</p>}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
