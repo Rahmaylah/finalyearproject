@@ -5,7 +5,7 @@ from rest_framework import viewsets, status
 from rest_framework.decorators import action, api_view
 from rest_framework.response import Response
 # from rest_framework.response import action
-from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
+from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly, AllowAny
 from rest_framework.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
 from django.contrib.auth import authenticate
@@ -380,7 +380,7 @@ class DuplicateFlagViewSet(viewsets.ModelViewSet):
     """
     queryset = DuplicateFlag.objects.all().order_by('-created_at')
     serializer_class = DuplicateFlagSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [AllowAny]
     filterset_fields = ['reviewed', 'project', 'similar_project']
     
     @action(detail=True, methods=['post'])

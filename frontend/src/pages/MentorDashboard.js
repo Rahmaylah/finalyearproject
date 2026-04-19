@@ -46,6 +46,8 @@ function MentorDashboard() {
   const [expandedProjects, setExpandedProjects] = useState(false);
   const [selectedProject, setSelectedProject] = useState(null);
   const [showProjectDetailsModal, setShowProjectDetailsModal] = useState(false);
+  const [similarProjects, setSimilarProjects] = useState([]);
+  const [loadingSimilar, setLoadingSimilar] = useState(false);
   const [projectSaving, setProjectSaving] = useState(false);
   const [projectMessage, setProjectMessage] = useState('');
 
@@ -208,6 +210,62 @@ function MentorDashboard() {
   const openProjectDetails = (project) => {
     setSelectedProject(project);
     setShowProjectDetailsModal(true);
+    // Fetch similar projects if this project is flagged as duplicate
+    if (project.is_flagged_duplicate) {
+      fetchSimilarProjects(project.id);
+    } else {
+      setSimilarProjects([]);
+    }
+  };
+
+  const fetchSimilarProjects = async (projectId) => {
+    setLoadingSimilar(true);
+    try {
+      const response = await axios.get(`/api/duplicate-flags/?project=${projectId}`);
+      
+      let flags = [];
+      if (Array.isArray(response.data)) {
+        flags = response.data;
+      } else if (response.data.results) {
+        flags = response.data.results;
+      }
+      
+      // Get the full project details for each similar project
+      const similarProjectsWithFlags = [];
+      for (const flag of flags) {
+        try {
+          const projectResponse = await axios.get(`/api/projects/${flag.similar_project}/`);
+          similarProjectsWithFlags.push({
+            ...projectResponse.data,
+            similarity_score: flag.similarity_score,
+            flag_id: flag.id,
+            reviewed: flag.reviewed,
+            reviewed_by: flag.reviewed_by,
+            reviewed_at: flag.reviewed_at
+          });
+        } catch (error) {
+          console.error(`Error fetching project ${flag.similar_project}:`, error);
+        }
+      }
+      setSimilarProjects(similarProjectsWithFlags);
+    } catch (error) {
+      console.error('Error fetching similar projects:', error);
+      setSimilarProjects([]);
+    } finally {
+      setLoadingSimilar(false);
+    }
+  };
+
+  const markFlagReviewed = async (flagId) => {
+    try {
+      await axios.post(`/api/duplicate-flags/${flagId}/mark_reviewed/`);
+      // Update the local state
+      setSimilarProjects(prev => prev.map(project =>
+        project.flag_id === flagId ? { ...project, reviewed: true } : project
+      ));
+    } catch (error) {
+      console.error('Error marking flag as reviewed:', error);
+    }
   };
 
   const handleProjectStatusChange = async (projectId, newStatus) => {
@@ -547,7 +605,7 @@ function MentorDashboard() {
                       <p>Loading projects...</p>
                     ) : projects.length > 0 ? (
                       <>
-                        {flaggedProjects.length > 0 && (
+                        {flaggedProjects.length > 0 ? (
                           <div className="mb-4">
                             <h6>Flagged Projects</h6>
                             <div className="list-group">
@@ -569,11 +627,16 @@ function MentorDashboard() {
                                         Type: {project.project_type_name || 'N/A'} | Year: {project.year}
                                       </small>
                                     </div>
-                                    <span style={{ fontSize: '1.4em', color: '#007bff' }}>▶</span>
+                                    <i className="bi bi-eye" style={{ fontSize: '1.4em', color: '#007bff' }}></i>
                                   </div>
                                 </div>
                               ))}
                             </div>
+                          </div>
+                        ) : (
+                          <div className="mb-4">
+                            <h6>Flagged Projects</h6>
+                            <p className="text-muted">No flagged projects yet.</p>
                           </div>
                         )}
 
@@ -599,7 +662,7 @@ function MentorDashboard() {
                                         Type: {project.project_type_name || 'N/A'} | Year: {project.year}
                                       </small>
                                     </div>
-                                    <span style={{ fontSize: '1.4em', color: '#007bff' }}>▶</span>
+                                    <i className="bi bi-eye" style={{ fontSize: '1.4em', color: '#007bff' }}></i>
                                   </div>
                                 </div>
                               ))}
@@ -688,6 +751,61 @@ function MentorDashboard() {
               <div className="mb-3">
                 <p><strong>Flagged Duplicate:</strong> {selectedProject.is_flagged_duplicate ? 'Yes' : 'No'}</p>
               </div>
+
+              {selectedProject.is_flagged_duplicate && (
+                <div className="mb-3">
+                  <h6>🔍 Similar Projects</h6>
+                  {loadingSimilar ? (
+                    <p>Loading similar projects...</p>
+                  ) : similarProjects.length > 0 ? (
+                    <div className="list-group">
+                      {similarProjects.map((similarProject) => (
+                        <div key={similarProject.id} className="list-group-item">
+                          <div className="d-flex justify-content-between align-items-start">
+                            <div className="flex-grow-1">
+                              <h6 className="mb-1">{similarProject.title}</h6>
+                              <p className="mb-1">
+                                <strong>Similarity:</strong> {(similarProject.similarity_score * 100).toFixed(1)}% |
+                                <strong> Status:</strong> {similarProject.status} |
+                                <strong> Year:</strong> {similarProject.year}
+                              </p>
+                              <small className="text-muted">
+                                Students: {getProjectStudents(similarProject.id).join(', ') || 'No students assigned'}
+                              </small>
+                              {similarProject.reviewed && (
+                                <div className="mt-2">
+                                  <span className="badge bg-success">Reviewed</span>
+                                </div>
+                              )}
+                            </div>
+                            <div className="d-flex flex-column gap-2">
+                              {!similarProject.reviewed && (
+                                <button
+                                  className="btn btn-sm btn-outline-primary"
+                                  onClick={() => markFlagReviewed(similarProject.flag_id)}
+                                >
+                                  Mark Reviewed
+                                </button>
+                              )}
+                              <button
+                                className="btn btn-sm btn-outline-info"
+                                onClick={() => {
+                                  setShowProjectDetailsModal(false);
+                                  setTimeout(() => openProjectDetails(similarProject), 100);
+                                }}
+                              >
+                                View Details
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-muted">No similar projects found.</p>
+                  )}
+                </div>
+              )}
 
               <div className="mb-3">
                 <label className="form-label"><strong>Change Status</strong></label>
