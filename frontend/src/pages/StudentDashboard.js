@@ -15,6 +15,27 @@ function StudentDashboard() {
   const [loading, setLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [passwordData, setPasswordData] = useState({
+    current_password: '',
+    new_password: '',
+    confirm_password: ''
+  });
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState('');
+  const [profile, setProfile] = useState({
+    first_name: '',
+    middle_name: '',
+    last_name: '',
+    email: '',
+    username: '',
+    role: ''
+  });
+  const [profileDraft, setProfileDraft] = useState({ middle_name: '', email: '' });
+  const [profileExpanded, setProfileExpanded] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState('');
 
   // Form state for editing
   const [formData, setFormData] = useState({
@@ -38,6 +59,23 @@ function StudentDashboard() {
     };
     fetchProjectTypes();
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+
+    setProfile({
+      first_name: user.first_name || '',
+      middle_name: user.middle_name || '',
+      last_name: user.last_name || '',
+      email: user.email || '',
+      username: user.username || '',
+      role: user.role || ''
+    });
+    setProfileDraft({
+      middle_name: user.middle_name || '',
+      email: user.email || ''
+    });
+  }, [user]);
 
   // Fetch projects and mentor info
   useEffect(() => {
@@ -91,6 +129,87 @@ function StudentDashboard() {
   const handleLogout = () => {
     logout();
     navigate('/login');
+  };
+
+  const handleProfileDraftChange = (event) => {
+    const { name, value } = event.target;
+    setProfileDraft((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSaveProfile = async () => {
+    if (!user || !user.id) return;
+    setProfileSaving(true);
+    setProfileMessage('');
+
+    try {
+      const response = await axios.patch(`/api/users/${user.id}/`, profileDraft);
+      setProfile((prev) => ({ ...prev, ...response.data }));
+      setProfileDraft({
+        middle_name: response.data.middle_name || '',
+        email: response.data.email || ''
+      });
+      setEditingProfile(false);
+      setProfileMessage('Profile updated successfully.');
+      localStorage.setItem('user', JSON.stringify({ ...user, ...response.data }));
+    } catch (error) {
+      console.error('Error saving profile:', error);
+      setProfileMessage('Unable to update profile. Please try again.');
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  const handlePasswordChange = (event) => {
+    const { name, value } = event.target;
+    setPasswordData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSavePassword = async () => {
+    if (!user || !user.id) return;
+    setPasswordSaving(true);
+    setPasswordMessage('');
+
+    if (passwordData.new_password !== passwordData.confirm_password) {
+      setPasswordMessage('New passwords do not match.');
+      setPasswordSaving(false);
+      return;
+    }
+
+    if (passwordData.new_password.length < 8) {
+      setPasswordMessage('New password must be at least 8 characters long.');
+      setPasswordSaving(false);
+      return;
+    }
+
+    try {
+      const response = await axios.post('/api/users/set_password/', {
+        current_password: passwordData.current_password,
+        new_password: passwordData.new_password
+      });
+      setPasswordMessage('Password changed successfully.');
+      setPasswordData({
+        current_password: '',
+        new_password: '',
+        confirm_password: ''
+      });
+    } catch (error) {
+      console.error('Error changing password:', error);
+      if (error.response && error.response.data) {
+        if (error.response.data.error) {
+          setPasswordMessage(error.response.data.error);
+        } else if (error.response.data.detail) {
+          setPasswordMessage(error.response.data.detail);
+        } else {
+          setPasswordMessage('Unable to change password. Please try again.');
+        }
+      } else if (error.message) {
+        setPasswordMessage(`Network error: ${error.message}`);
+      } else {
+        setPasswordMessage('Unable to change password. Please try again.');
+      }
+    } finally {
+      setPasswordSaving(false);
+    }
   };
 
   const handleEditClick = () => {
@@ -166,19 +285,34 @@ function StudentDashboard() {
             <img src={nitLogo} alt="NIT Logo" style={{ width: 40, height: 40, marginRight: 8 }} />
             <span>FYPMS Portal</span>
           </span>
-          <div className="dropdown ms-auto">
-            <button
-              className="btn btn-outline-dark dropdown-toggle"
-              type="button"
-              id="userMenuButton"
+          <div className="dropdown ms-auto" style={{ cursor: 'pointer' }}>
+            <div
+              style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
               onClick={() => setShowUserMenu((prev) => !prev)}
+              id="userMenuButton"
               aria-expanded={showUserMenu}
             >
-              {user?.first_name || user?.username || 'Student'}
-            </button>
-            <ul className={`dropdown-menu dropdown-menu-end ${showUserMenu ? 'show' : ''}`} aria-labelledby="userMenuButton">
+              <span style={{ fontSize: '1rem', color: '#333' }}>
+                {profile?.username || user?.username || 'Student'}
+              </span>
+              <span style={{ fontSize: '0.8rem', color: '#666', transform: showUserMenu ? 'rotate(180deg)' : 'rotate(90deg)', transition: 'transform 0.3s ease', display: 'inline-block' }}>
+                Λ
+              </span>
+            </div>
+            <ul className={`dropdown-menu ${showUserMenu ? 'show' : ''}`} style={{ minWidth: '140px', position: 'fixed', right: '0', top: '70px', marginRight: '10px', padding: '5px 0' }} aria-labelledby="userMenuButton">
               <li>
-                <button className="dropdown-item" onClick={handleLogout}>
+                <button className="dropdown-item" style={{ fontSize: '0.9rem', padding: '5px 10px' }} onClick={() => { setProfileExpanded(true); setShowUserMenu(false); }}>
+                  Profile
+                </button>
+              </li>
+              <li>
+                <button className="dropdown-item" style={{ fontSize: '0.9rem', padding: '5px 10px' }} onClick={() => { setShowChangePassword(true); setShowUserMenu(false); setPasswordMessage(''); }}>
+                  Change Password
+                </button>
+              </li>
+              <li><hr className="dropdown-divider" style={{ margin: '4px 0' }} /></li>
+              <li>
+                <button className="dropdown-item" style={{ fontSize: '0.9rem', padding: '5px 10px' }} onClick={handleLogout}>
                   Logout
                 </button>
               </li>
@@ -403,6 +537,182 @@ function StudentDashboard() {
           </div>
         </div>
       </div>
+
+      {profileExpanded && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 2000
+        }} onClick={() => setProfileExpanded(false)}>
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '8px',
+            padding: '30px',
+            width: '90%',
+            maxWidth: '500px',
+            boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)'
+          }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h5 style={{ margin: 0 }}>Personal Profile</h5>
+              <button style={{ background: 'none', border: 'none', fontSize: '1.5em', cursor: 'pointer' }} onClick={() => setProfileExpanded(false)}>
+                ✕
+              </button>
+            </div>
+            <hr />
+            <div>
+              <p><strong>First Name:</strong> {profile.first_name || 'N/A'}</p>
+              <p><strong>Last Name:</strong> {profile.last_name || 'N/A'}</p>
+              <div className="mb-3">
+                <label className="form-label">Middle Name</label>
+                <input
+                  type="text"
+                  name="middle_name"
+                  className="form-control"
+                  value={profileDraft.middle_name}
+                  onChange={handleProfileDraftChange}
+                  disabled={!editingProfile}
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label">Email Address</label>
+                <input
+                  type="email"
+                  name="email"
+                  className="form-control"
+                  value={profileDraft.email}
+                  onChange={handleProfileDraftChange}
+                  disabled={!editingProfile}
+                />
+              </div>
+              {editingProfile ? (
+                <div className="d-flex gap-2">
+                  <button className="btn btn-primary" onClick={handleSaveProfile} disabled={profileSaving}>
+                    Save
+                  </button>
+                  <button
+                    className="btn btn-outline-secondary"
+                    onClick={() => {
+                      setEditingProfile(false);
+                      setProfileDraft({
+                        middle_name: profile.middle_name || '',
+                        email: profile.email || ''
+                      });
+                    }}
+                    disabled={profileSaving}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button className="btn btn-secondary" onClick={() => setEditingProfile(true)}>
+                  Edit Details
+                </button>
+              )}
+              {profileMessage && <p className="mt-3 text-success">{profileMessage}</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Change Password Modal */}
+      {showChangePassword && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 1000
+        }} onClick={() => setShowChangePassword(false)}>
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '8px',
+            padding: '30px',
+            width: '90%',
+            maxWidth: '500px',
+            boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)'
+          }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h5 style={{ margin: 0 }}>Change Password</h5>
+              <button style={{ background: 'none', border: 'none', fontSize: '1.5em', cursor: 'pointer' }} onClick={() => setShowChangePassword(false)}>
+                ✕
+              </button>
+            </div>
+            <hr />
+            <div>
+              <div className="mb-3">
+                <label className="form-label">Current Password</label>
+                <input
+                  type="password"
+                  name="current_password"
+                  className="form-control"
+                  value={passwordData.current_password}
+                  onChange={handlePasswordChange}
+                  placeholder="Enter current password"
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label">New Password</label>
+                <input
+                  type="password"
+                  name="new_password"
+                  className="form-control"
+                  value={passwordData.new_password}
+                  onChange={handlePasswordChange}
+                  placeholder="Enter new password"
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label">Confirm New Password</label>
+                <input
+                  type="password"
+                  name="confirm_password"
+                  className="form-control"
+                  value={passwordData.confirm_password}
+                  onChange={handlePasswordChange}
+                  placeholder="Confirm new password"
+                />
+              </div>
+              <div className="d-flex gap-2">
+                <button className="btn btn-primary" onClick={handleSavePassword} disabled={passwordSaving}>
+                  {passwordSaving ? 'Changing...' : 'Change Password'}
+                </button>
+                <button
+                  className="btn btn-outline-secondary"
+                  onClick={() => {
+                    setShowChangePassword(false);
+                    setPasswordData({
+                      current_password: '',
+                      new_password: '',
+                      confirm_password: ''
+                    });
+                    setPasswordMessage('');
+                  }}
+                  disabled={passwordSaving}
+                >
+                  Cancel
+                </button>
+              </div>
+              {passwordMessage && (
+                <p className={`mt-3 ${passwordMessage.includes('successfully') ? 'text-success' : 'text-danger'}`}>
+                  {passwordMessage}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
