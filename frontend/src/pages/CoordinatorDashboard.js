@@ -65,7 +65,10 @@ function CoordinatorDashboard() {
   const [expandedUsers, setExpandedUsers] = useState(false);
   const [expandedProjects, setExpandedProjects] = useState(false);
   const [expandedDuplicates, setExpandedDuplicates] = useState(false);
-  const [selectedProjectId, setSelectedProjectId] = useState(null);
+  const [selectedProject, setSelectedProject] = useState(null);
+  const [showProjectDetailsModal, setShowProjectDetailsModal] = useState(false);
+  const [similarProjects, setSimilarProjects] = useState([]);
+  const [loadingSimilar, setLoadingSimilar] = useState(false);
   const [projectSaving, setProjectSaving] = useState(false);
   const [projectMessage, setProjectMessage] = useState('');
 
@@ -328,8 +331,66 @@ function CoordinatorDashboard() {
   const toggleProjects = () => setExpandedProjects(!expandedProjects);
   const toggleDuplicates = () => setExpandedDuplicates(!expandedDuplicates);
 
-  const toggleProjectDetails = (projectId) => {
-    setSelectedProjectId((current) => (current === projectId ? null : projectId));
+  const openProjectDetails = (project) => {
+    setSelectedProject(project);
+    setShowProjectDetailsModal(true);
+
+    if (project.is_flagged_duplicate) {
+      fetchSimilarProjects(project.id);
+    } else {
+      setSimilarProjects([]);
+    }
+  };
+
+  const fetchSimilarProjects = async (projectId) => {
+    setLoadingSimilar(true);
+    try {
+      const response = await axios.get(`/api/duplicate-flags/?project=${projectId}`);
+
+      let flags = [];
+      if (Array.isArray(response.data)) {
+        flags = response.data;
+      } else if (response.data.results) {
+        flags = response.data.results;
+      }
+
+      const similarProjectsWithFlags = [];
+      for (const flag of flags) {
+        try {
+          const projectResponse = await axios.get(`/api/projects/${flag.similar_project}/`);
+          similarProjectsWithFlags.push({
+            ...projectResponse.data,
+            similarity_score: flag.similarity_score,
+            flag_id: flag.id,
+            reviewed: flag.reviewed,
+            reviewed_by: flag.reviewed_by,
+            reviewed_at: flag.reviewed_at
+          });
+        } catch (error) {
+          console.error(`Error fetching project ${flag.similar_project}:`, error);
+        }
+      }
+
+      setSimilarProjects(similarProjectsWithFlags);
+    } catch (error) {
+      console.error('Error fetching similar projects:', error);
+      setSimilarProjects([]);
+    } finally {
+      setLoadingSimilar(false);
+    }
+  };
+
+  const markFlagReviewed = async (flagId) => {
+    try {
+      await axios.post(`/api/duplicate-flags/${flagId}/mark_reviewed/`);
+      setSimilarProjects((prev) =>
+        prev.map((project) =>
+          project.flag_id === flagId ? { ...project, reviewed: true } : project
+        )
+      );
+    } catch (error) {
+      console.error('Error marking flag as reviewed:', error);
+    }
   };
 
   const handleProjectStatusChange = async (projectId, newStatus) => {
@@ -341,6 +402,9 @@ function CoordinatorDashboard() {
         prevProjects.map((project) =>
           project.id === projectId ? { ...project, ...response.data } : project
         )
+      );
+      setSelectedProject((prevProject) =>
+        prevProject && prevProject.id === projectId ? { ...prevProject, ...response.data } : prevProject
       );
       setProjectMessage('Project status updated successfully.');
     } catch (error) {
@@ -925,9 +989,9 @@ function CoordinatorDashboard() {
                   <span
                     style={{
                       fontSize: '1.5em',
-                      color: '#007bff',
-                      transform: expandedProjects ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.3s ease'
+                      color: '#2a2d30',
+                      transform: expandedProjects ? 'rotate(360deg)' : 'rotate(-90deg)',
+                      transition: 'transform 0.05s ease'
                     }}
                   >
                     ▼
@@ -941,106 +1005,63 @@ function CoordinatorDashboard() {
                       <p>Loading projects...</p>
                     ) : projects.length > 0 ? (
                       <>
-                        {flaggedProjects.length > 0 && (
+                        {flaggedProjects.length > 0 ? (
                           <div className="mb-4">
                             <h6>Flagged Projects</h6>
                             <div className="list-group">
                               {flaggedProjects.map((project) => (
                                 <div
                                   key={project.id}
-                                  className={`list-group-item ${selectedProjectId === project.id ? 'active' : ''}`}
+                                  className="list-group-item"
                                   style={{ cursor: 'pointer' }}
-                                  onClick={() => toggleProjectDetails(project.id)}
+                                  onClick={() => openProjectDetails(project)}
                                 >
                                   <div className="d-flex justify-content-between align-items-center">
                                     <div>
                                       <h6>{project.title}</h6>
                                       <p className="mb-1">
-                                        <strong>Status:</strong> {project.status} | <strong>Student:</strong> {project.user.first_name} {project.user.last_name}
+                                        <strong>Status:</strong> {project.status}
                                       </p>
                                       <small className="text-muted">
                                         Type: {project.project_type_name || 'N/A'} | Year: {project.year}
                                       </small>
                                     </div>
-                                    <span style={{ fontSize: '1.4em', color: '#007bff' }}>▶</span>
+                                    <i className="bi bi-eye" style={{ fontSize: '1.4em', color: '#007bff' }}></i>
                                   </div>
-                                  {selectedProjectId === project.id && (
-                                    <div className="mt-3">
-                                      <p><strong>Main Objective:</strong> {project.main_objective || 'N/A'}</p>
-                                      <p><strong>Specific Objectives:</strong> {Array.isArray(project.specific_objectives) ? project.specific_objectives.join(', ') : project.specific_objectives || 'N/A'}</p>
-                                      <p><strong>Description:</strong> {project.project_description || 'N/A'}</p>
-                                      <p><strong>Implementation:</strong> {project.implementation_details || 'N/A'}</p>
-                                      <p><strong>Flagged Duplicate:</strong> {project.is_flagged_duplicate ? 'Yes' : 'No'}</p>
-                                      <div className="mb-3">
-                                        <label className="form-label"><strong>Change Status</strong></label>
-                                        <select
-                                          className="form-select"
-                                          value={project.status}
-                                          onChange={(e) => handleProjectStatusChange(project.id, e.target.value)}
-                                          disabled={projectSaving}
-                                        >
-                                          {STATUS_OPTIONS.map((option) => (
-                                            <option key={option.value} value={option.value}>
-                                              {option.label}
-                                            </option>
-                                          ))}
-                                        </select>
-                                      </div>
-                                    </div>
-                                  )}
                                 </div>
                               ))}
                             </div>
                           </div>
+                        ) : (
+                          <div className="mb-4">
+                            <h6>Flagged Projects</h6>
+                            <p className="text-muted">No flagged projects yet.</p>
+                          </div>
                         )}
 
                         <div>
-                          <h6>Other Projects</h6>
+                          <h6>Unflagged Projects</h6>
                           {normalProjects.length > 0 ? (
                             <div className="list-group">
                               {normalProjects.map((project) => (
                                 <div
                                   key={project.id}
-                                  className={`list-group-item ${selectedProjectId === project.id ? 'active' : ''}`}
+                                  className="list-group-item"
                                   style={{ cursor: 'pointer' }}
-                                  onClick={() => toggleProjectDetails(project.id)}
+                                  onClick={() => openProjectDetails(project)}
                                 >
                                   <div className="d-flex justify-content-between align-items-center">
                                     <div>
                                       <h6>{project.title}</h6>
                                       <p className="mb-1">
-                                        <strong>Status:</strong> {project.status} | <strong>Student:</strong> {project.user.first_name} {project.user.last_name}
+                                        <strong>Status:</strong> {project.status}
                                       </p>
                                       <small className="text-muted">
                                         Type: {project.project_type_name || 'N/A'} | Year: {project.year}
                                       </small>
                                     </div>
-                                    <span style={{ fontSize: '1.4em', color: '#007bff' }}>▶</span>
+                                    <i className="bi bi-eye" style={{ fontSize: '1.4em', color: '#007bff' }}></i>
                                   </div>
-                                  {selectedProjectId === project.id && (
-                                    <div className="mt-3">
-                                      <p><strong>Main Objective:</strong> {project.main_objective || 'N/A'}</p>
-                                      <p><strong>Specific Objectives:</strong> {Array.isArray(project.specific_objectives) ? project.specific_objectives.join(', ') : project.specific_objectives || 'N/A'}</p>
-                                      <p><strong>Description:</strong> {project.project_description || 'N/A'}</p>
-                                      <p><strong>Implementation:</strong> {project.implementation_details || 'N/A'}</p>
-                                      <p><strong>Flagged Duplicate:</strong> {project.is_flagged_duplicate ? 'Yes' : 'No'}</p>
-                                      <div className="mb-3">
-                                        <label className="form-label"><strong>Change Status</strong></label>
-                                        <select
-                                          className="form-select"
-                                          value={project.status}
-                                          onChange={(e) => handleProjectStatusChange(project.id, e.target.value)}
-                                          disabled={projectSaving}
-                                        >
-                                          {STATUS_OPTIONS.map((option) => (
-                                            <option key={option.value} value={option.value}>
-                                              {option.label}
-                                            </option>
-                                          ))}
-                                        </select>
-                                      </div>
-                                    </div>
-                                  )}
                                 </div>
                               ))}
                             </div>
@@ -1137,6 +1158,146 @@ function CoordinatorDashboard() {
           </div>
         </div>
       </div>
+
+      {showProjectDetailsModal && selectedProject && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 1000
+        }} onClick={() => setShowProjectDetailsModal(false)}>
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '8px',
+            padding: '30px',
+            width: '90%',
+            maxWidth: '600px',
+            maxHeight: '80vh',
+            overflow: 'auto',
+            boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)'
+          }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h5 style={{ margin: 0 }}>{selectedProject.title}</h5>
+              <button style={{ background: 'none', border: 'none', fontSize: '1.5em', cursor: 'pointer' }} onClick={() => setShowProjectDetailsModal(false)}>
+                ✕
+              </button>
+            </div>
+            <hr />
+            <div>
+              <div className="mb-3">
+                <p><strong>Status:</strong> {selectedProject.status}</p>
+                <p><strong>Project Type:</strong> {selectedProject.project_type_name || 'N/A'}</p>
+                <p><strong>Year:</strong> {selectedProject.year}</p>
+              </div>
+
+              <div className="mb-3">
+                <p><strong>Main Objective:</strong> {selectedProject.main_objective || 'N/A'}</p>
+              </div>
+
+              <div className="mb-3">
+                <p><strong>Specific Objectives:</strong></p>
+                {Array.isArray(selectedProject.specific_objectives) && selectedProject.specific_objectives.length > 0 ? (
+                  <ul>
+                    {selectedProject.specific_objectives.map((obj, idx) => (
+                      <li key={idx}>{obj}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>N/A</p>
+                )}
+              </div>
+
+              <div className="mb-3">
+                <p><strong>Project Description:</strong> {selectedProject.project_description || 'N/A'}</p>
+              </div>
+
+              <div className="mb-3">
+                <p><strong>Implementation Details:</strong> {selectedProject.implementation_details || 'N/A'}</p>
+              </div>
+
+              <div className="mb-3">
+                <p><strong>Flagged Duplicate:</strong> {selectedProject.is_flagged_duplicate ? 'Yes' : 'No'}</p>
+              </div>
+
+              {selectedProject.is_flagged_duplicate && (
+                <div className="mb-3">
+                  <h6>🔍 Similar Projects</h6>
+                  {loadingSimilar ? (
+                    <p>Loading similar projects...</p>
+                  ) : similarProjects.length > 0 ? (
+                    <div className="list-group">
+                      {similarProjects.map((similarProject) => (
+                        <div key={similarProject.id} className="list-group-item">
+                          <div className="d-flex justify-content-between align-items-start">
+                            <div className="flex-grow-1">
+                              <h6 className="mb-1">{similarProject.title}</h6>
+                              <p className="mb-1">
+                                <strong>Similarity:</strong> {(similarProject.similarity_score * 100).toFixed(1)}% |
+                                <strong> Status:</strong> {similarProject.status} |
+                                <strong> Year:</strong> {similarProject.year}
+                              </p>
+                              {similarProject.reviewed && (
+                                <div className="mt-2">
+                                  <span className="badge bg-success">Reviewed</span>
+                                </div>
+                              )}
+                            </div>
+                            <div className="d-flex flex-column gap-2">
+                              {!similarProject.reviewed && (
+                                <button
+                                  className="btn btn-sm btn-outline-primary"
+                                  onClick={() => markFlagReviewed(similarProject.flag_id)}
+                                >
+                                  Mark Reviewed
+                                </button>
+                              )}
+                              <button
+                                className="btn btn-sm btn-outline-info"
+                                onClick={() => {
+                                  setShowProjectDetailsModal(false);
+                                  setTimeout(() => openProjectDetails(similarProject), 100);
+                                }}
+                              >
+                                View Details
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-muted">No similar projects found.</p>
+                  )}
+                </div>
+              )}
+
+              <div className="mb-3">
+                <label className="form-label"><strong>Change Status</strong></label>
+                <select
+                  className="form-select"
+                  value={selectedProject.status}
+                  onChange={(e) => handleProjectStatusChange(selectedProject.id, e.target.value)}
+                  disabled={projectSaving}
+                >
+                  {STATUS_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {projectMessage && <p className={`mt-3 ${projectMessage.includes('successfully') ? 'text-success' : 'text-danger'}`}>{projectMessage}</p>}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
