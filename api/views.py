@@ -87,6 +87,23 @@ class UserViewSet(viewsets.ModelViewSet):
 
 
 
+    @action(detail=True, methods=['post'])
+    def set_password_by_admin(self, request, pk=None):
+        target_user = self.get_object()
+        if not request.user.is_staff and request.user.role != 'coordinator':
+            raise PermissionDenied("Only staff or coordinators can change another user's password.")
+
+        new_password = request.data.get('new_password')
+        if not new_password:
+            return Response({'error': 'New password is required'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        target_user.set_password(new_password)
+        target_user.save()
+        return Response({'message': 'Password changed successfully'},
+                        status=status.HTTP_200_OK)
+
+
 class ProjectTypeViewSet(viewsets.ModelViewSet):
     """ViewSet for managing project type options"""
     queryset = ProjectType.objects.all().order_by('name')

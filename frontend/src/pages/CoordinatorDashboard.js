@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import axios from '../services/axiosConfig';
 import { AuthContext } from '../context/AuthContext';
 import '../styles/Dashboard.css';
+import nitLogo from '../assets/nit.png';
 
 const STATUS_OPTIONS = [
   { value: 'proposed', label: 'Proposed' },
@@ -27,6 +28,34 @@ function CoordinatorDashboard() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileMessage, setProfileMessage] = useState('');
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [passwordData, setPasswordData] = useState({
+    current_password: '',
+    new_password: '',
+    confirm_password: ''
+  });
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState('');
+
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [showUserModal, setShowUserModal] = useState(false);
+  const [userDraft, setUserDraft] = useState({
+    first_name: '',
+    middle_name: '',
+    last_name: '',
+    email: '',
+    registration_number: '',
+    mentor: null
+  });
+  const [userPassword, setUserPassword] = useState({
+    current_password: '',
+    new_password: '',
+    confirm_password: ''
+  });
+  const [userSaving, setUserSaving] = useState(false);
+  const [userPasswordSaving, setUserPasswordSaving] = useState(false);
+  const [userMessage, setUserMessage] = useState('');
 
   const [users, setUsers] = useState([]);
   const [projects, setProjects] = useState([]);
@@ -34,7 +63,6 @@ function CoordinatorDashboard() {
   const [stats, setStats] = useState({});
   const [loading, setLoading] = useState(true);
   const [expandedUsers, setExpandedUsers] = useState(false);
-  const [expandedReports, setExpandedReports] = useState(false);
   const [expandedProjects, setExpandedProjects] = useState(false);
   const [expandedDuplicates, setExpandedDuplicates] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState(null);
@@ -137,8 +165,131 @@ function CoordinatorDashboard() {
     }
   };
 
+  const handlePasswordChange = (event) => {
+    const { name, value } = event.target;
+    setPasswordData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSavePassword = async () => {
+    if (!user || !user.id) return;
+    setPasswordSaving(true);
+    setPasswordMessage('');
+
+    if (passwordData.new_password !== passwordData.confirm_password) {
+      setPasswordMessage('New passwords do not match.');
+      setPasswordSaving(false);
+      return;
+    }
+
+    try {
+      await axios.post(`/api/users/${user.id}/set_password/`, {
+        current_password: passwordData.current_password,
+        new_password: passwordData.new_password
+      });
+      setPasswordMessage('Password changed successfully.');
+      setPasswordData({
+        current_password: '',
+        new_password: '',
+        confirm_password: ''
+      });
+      setShowChangePassword(false);
+    } catch (error) {
+      console.error('Error changing password:', error);
+      setPasswordMessage('Unable to change password. Please check your current password.');
+    } finally {
+      setPasswordSaving(false);
+    }
+  };
+
+  const openUserModal = (userItem) => {
+    setSelectedUser(userItem);
+    setShowUserModal(true);
+    setUserDraft({
+      first_name: userItem.first_name || '',
+      middle_name: userItem.middle_name || '',
+      last_name: userItem.last_name || '',
+      email: userItem.email || '',
+      registration_number: userItem.registration_number || '',
+      mentor: userItem.mentor || userItem.mentor_info?.id || null
+    });
+    setUserPassword({ current_password: '', new_password: '', confirm_password: '' });
+    setUserMessage('');
+  };
+
+  const closeUserModal = () => {
+    setSelectedUser(null);
+    setShowUserModal(false);
+    setUserMessage('');
+  };
+
+  const handleUserDraftChange = (event) => {
+    const { name, value } = event.target;
+    setUserDraft((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleUserPasswordChange = (event) => {
+    const { name, value } = event.target;
+    setUserPassword((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSaveUser = async () => {
+    if (!selectedUser) return;
+    setUserSaving(true);
+    setUserMessage('');
+    try {
+      const payload = {
+        first_name: userDraft.first_name,
+        middle_name: userDraft.middle_name,
+        last_name: userDraft.last_name,
+        email: userDraft.email,
+      };
+      if (selectedUser.role === 'student') {
+        payload.registration_number = userDraft.registration_number;
+        payload.mentor = userDraft.mentor || null;
+      }
+
+      const response = await axios.patch(`/api/users/${selectedUser.id}/`, payload);
+      setUsers((prev) => prev.map((u) => (u.id === selectedUser.id ? { ...u, ...response.data } : u)));
+      setSelectedUser((prev) => prev ? { ...prev, ...response.data } : prev);
+      setUserMessage('User information updated successfully.');
+    } catch (error) {
+      console.error('Error updating user:', error);
+      setUserMessage('Unable to update user information. Please try again.');
+    } finally {
+      setUserSaving(false);
+    }
+  };
+
+  const handleSaveUserPassword = async () => {
+    if (!selectedUser) return;
+    if (userPassword.new_password !== userPassword.confirm_password) {
+      setUserMessage('New passwords do not match.');
+      return;
+    }
+    setUserPasswordSaving(true);
+    setUserMessage('');
+    try {
+      if (selectedUser.id === user.id) {
+        await axios.post(`/api/users/set_password/`, {
+          current_password: userPassword.current_password || '',
+          new_password: userPassword.new_password
+        });
+      } else {
+        await axios.post(`/api/users/${selectedUser.id}/set_password_by_admin/`, {
+          new_password: userPassword.new_password
+        });
+      }
+      setUserMessage('Password changed successfully.');
+      setUserPassword({ new_password: '', confirm_password: '' });
+    } catch (error) {
+      console.error('Error changing user password:', error);
+      setUserMessage('Unable to change password. Please try again.');
+    } finally {
+      setUserPasswordSaving(false);
+    }
+  };
+
   const toggleUsers = () => setExpandedUsers(!expandedUsers);
-  const toggleReports = () => setExpandedReports(!expandedReports);
   const toggleProjects = () => setExpandedProjects(!expandedProjects);
   const toggleDuplicates = () => setExpandedDuplicates(!expandedDuplicates);
 
@@ -165,6 +316,8 @@ function CoordinatorDashboard() {
     }
   };
 
+  const mentors = users.filter((u) => u.role === 'mentor');
+  const students = users.filter((u) => u.role === 'student');
   const flaggedProjects = projects.filter((project) => project.is_flagged_duplicate);
   const normalProjects = projects.filter((project) => !project.is_flagged_duplicate);
 
@@ -172,13 +325,41 @@ function CoordinatorDashboard() {
     <div className="dashboard-container admin-dashboard">
       <nav className="navbar navbar-expand-lg navbar-light bg-white fixed-top">
         <div className="container-fluid">
-          <span className="navbar-brand">FYPMS - Coordinator Dashboard</span>
-          <button
-            className="btn btn-outline-dark ms-auto"
-            onClick={handleLogout}
-          >
-            Logout
-          </button>
+          <span className="navbar-brand d-flex align-items-center">
+            <img src={nitLogo} alt="NIT Logo" style={{ width: 40, height: 40, marginRight: 8 }} />
+            <span>FYPMS - Coordinator Dashboard</span>
+          </span>
+          <div className="dropdown ms-auto" style={{ cursor: 'pointer' }}>
+            <div
+              style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+              onClick={() => setShowUserMenu((prev) => !prev)}
+              id="userMenuButton"
+              aria-expanded={showUserMenu}
+            >
+              <span style={{ fontSize: '1rem', color: '#333' }}>
+                {profile?.username || profile?.last_name || 'Coordinator'}
+              </span>
+              <span style={{ fontSize: '0.8rem', color: '#666', transform: showUserMenu ? 'rotate(180deg)' : 'rotate(90deg)', transition: 'transform 0.3s ease', display: 'inline-block' }}>Λ</span>
+            </div>
+            <ul className={`dropdown-menu ${showUserMenu ? 'show' : ''}`} style={{ width: '140px', position: 'fixed', right: '0', top: '70px', marginRight: '10px', padding: '5px 0' }} aria-labelledby="userMenuButton">
+              <li>
+                <button className="dropdown-item" style={{ fontSize: '0.9rem', padding: '5px 10px' }} onClick={() => { setProfileExpanded(true); setShowUserMenu(false); }}>
+                  Profile
+                </button>
+              </li>
+              <li>
+                <button className="dropdown-item" style={{ fontSize: '0.9rem', padding: '5px 10px' }} onClick={() => { setShowChangePassword(true); setShowUserMenu(false); }}>
+                  Change Password
+                </button>
+              </li>
+              <li><hr className="dropdown-divider" style={{ margin: '4px 0' }} /></li>
+              <li>
+                <button className="dropdown-item" style={{ fontSize: '0.9rem', padding: '5px 10px' }} onClick={handleLogout}>
+                  Logout
+                </button>
+              </li>
+            </ul>
+          </div>
         </div>
       </nav>
 
@@ -187,102 +368,247 @@ function CoordinatorDashboard() {
           <h1>
             Welcome back, <span className="role-name">{profile.first_name || profile.username || 'Coordinator'}</span>.
           </h1>
-          <p className="lead">
-            Total users: <strong>{stats.totalUsers || 0}</strong> | Projects: <strong>{stats.totalProjects || 0}</strong>
-            <br />
-            Flagged duplicates: <strong>{stats.flaggedDuplicates || 0}</strong>
-          </p>
+          <p className="lead mb-0">View system statistics and analytics</p>
+
+          <hr />
+          {loading ? (
+            <p>Loading stats...</p>
+          ) : (
+            <div className="row">
+              <div className="col-md-3">
+                <div className="card text-center">
+                  <div className="card-body">
+                    <h3>{stats.totalUsers || 0}</h3>
+                    <p>Total Users</p>
+                  </div>
+                </div>
+              </div>
+              <div className="col-md-3">
+                <div className="card text-center">
+                  <div className="card-body">
+                    <h3>{stats.totalProjects || 0}</h3>
+                    <p>Total Projects</p>
+                  </div>
+                </div>
+              </div>
+              <div className="col-md-3">
+                <div className="card text-center">
+                  <div className="card-body">
+                    <h3>{stats.approvedProjects || 0}</h3>
+                    <p>Approved Projects</p>
+                  </div>
+                </div>
+              </div>
+              <div className="col-md-3">
+                <div className="card text-center">
+                  <div className="card-body">
+                    <h3>{stats.flaggedDuplicates || 0}</h3>
+                    <p>Flagged Duplicates</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="row mt-5">
-          <div className="col-md-6 mb-4">
-            <div className="card dashboard-card">
-              <div className="card-body">
-                <div
-                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
-                  onClick={() => setProfileExpanded((prev) => !prev)}
-                >
-                  <div>
-                    <h5 className="card-title" style={{ marginBottom: 0 }}>👤 Personal Profile</h5>
-                    <p className="card-text">Update your middle name and email address</p>
-                  </div>
-                  <span
-                    style={{
-                      fontSize: '1.5em',
-                      color: '#007bff',
-                      transform: profileExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.3s ease'
-                    }}
-                  >
-                    ▼
-                  </span>
-                </div>
 
-                {profileExpanded && (
-                  <>
-                    <hr />
-                    <div>
-                      <p>
-                        <strong>First Name:</strong> {profile.first_name || 'N/A'}
-                      </p>
-                      <p>
-                        <strong>Last Name:</strong> {profile.last_name || 'N/A'}
-                      </p>
-                      <div className="mb-3">
-                        <label className="form-label">Middle Name</label>
-                        <input
-                          type="text"
-                          name="middle_name"
-                          className="form-control"
-                          value={profileDraft.middle_name}
-                          onChange={handleProfileDraftChange}
-                          disabled={!editingProfile}
-                        />
-                      </div>
-                      <div className="mb-3">
-                        <label className="form-label">Email Address</label>
-                        <input
-                          type="email"
-                          name="email"
-                          className="form-control"
-                          value={profileDraft.email}
-                          onChange={handleProfileDraftChange}
-                          disabled={!editingProfile}
-                        />
-                      </div>
-                      {editingProfile ? (
-                        <div className="d-flex gap-2">
-                          <button className="btn btn-primary" onClick={handleSaveProfile} disabled={profileSaving}>
-                            Save
-                          </button>
-                          <button
-                            className="btn btn-outline-secondary"
-                            onClick={() => {
-                              setEditingProfile(false);
-                              setProfileDraft({
-                                middle_name: profile.middle_name || '',
-                                email: profile.email || ''
-                              });
-                            }}
-                            disabled={profileSaving}
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <button className="btn btn-secondary" onClick={() => setEditingProfile(true)}>
-                          Edit Details
-                        </button>
-                      )}
-                      {profileMessage && <p className="mt-3 text-success">{profileMessage}</p>}
+          {/* Profile Modal */}
+          {profileExpanded && (
+            <div style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: 'rgba(0, 0, 0, 0.5)',
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              zIndex: 1000
+            }} onClick={() => setProfileExpanded(false)}>
+              <div style={{
+                backgroundColor: 'white',
+                borderRadius: '8px',
+                padding: '30px',
+                width: '90%',
+                maxWidth: '500px',
+                maxHeight: '80vh',
+                overflow: 'auto',
+                boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)'
+              }} onClick={(e) => e.stopPropagation()}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                  <h5 style={{ margin: 0 }}>👤 Profile Settings</h5>
+                  <button style={{ background: 'none', border: 'none', fontSize: '1.5em', cursor: 'pointer' }} onClick={() => setProfileExpanded(false)}>
+                    ✕
+                  </button>
+                </div>
+                <hr />
+                <div>
+                  <p><strong>Username:</strong> {profile.username || 'N/A'}</p>
+                  <p><strong>Role:</strong> {profile.role || 'N/A'}</p>
+                  <div className="mb-3">
+                    <label className="form-label"><strong>First Name</strong></label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={profile.first_name || ''}
+                      disabled
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label"><strong>Last Name</strong></label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={profile.last_name || ''}
+                      disabled
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label"><strong>Middle Name</strong></label>
+                    <input
+                      type="text"
+                      name="middle_name"
+                      className="form-control"
+                      value={profileDraft.middle_name}
+                      onChange={handleProfileDraftChange}
+                      disabled={!editingProfile}
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label"><strong>Email Address</strong></label>
+                    <input
+                      type="email"
+                      name="email"
+                      className="form-control"
+                      value={profileDraft.email}
+                      onChange={handleProfileDraftChange}
+                      disabled={!editingProfile}
+                    />
+                  </div>
+                  {editingProfile ? (
+                    <div className="d-flex gap-2">
+                      <button className="btn btn-primary" onClick={handleSaveProfile} disabled={profileSaving}>
+                        {profileSaving ? 'Saving...' : 'Save Changes'}
+                      </button>
+                      <button
+                        className="btn btn-outline-secondary"
+                        onClick={() => {
+                          setEditingProfile(false);
+                          setProfileDraft({
+                            middle_name: profile.middle_name || '',
+                            email: profile.email || ''
+                          });
+                        }}
+                        disabled={profileSaving}
+                      >
+                        Cancel
+                      </button>
                     </div>
-                  </>
-                )}
+                  ) : (
+                    <button className="btn btn-secondary" onClick={() => setEditingProfile(true)}>
+                      Edit Details
+                    </button>
+                  )}
+                  {profileMessage && <p className={`mt-3 ${profileMessage.includes('successfully') ? 'text-success' : 'text-danger'}`}>{profileMessage}</p>}
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
-          <div className="col-md-6 mb-4">
+          {/* Change Password Modal */}
+          {showChangePassword && (
+            <div style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: 'rgba(0, 0, 0, 0.5)',
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              zIndex: 1000
+            }} onClick={() => setShowChangePassword(false)}>
+              <div style={{
+                backgroundColor: 'white',
+                borderRadius: '8px',
+                padding: '30px',
+                width: '90%',
+                maxWidth: '500px',
+                maxHeight: '80vh',
+                overflow: 'auto',
+                boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)'
+              }} onClick={(e) => e.stopPropagation()}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                  <h5 style={{ margin: 0 }}>🔒 Change Password</h5>
+                  <button style={{ background: 'none', border: 'none', fontSize: '1.5em', cursor: 'pointer' }} onClick={() => setShowChangePassword(false)}>
+                    ✕
+                  </button>
+                </div>
+                <hr />
+                <div>
+                  <div className="mb-3">
+                    <label className="form-label"><strong>Current Password</strong></label>
+                    <input
+                      type="password"
+                      name="current_password"
+                      className="form-control"
+                      value={passwordData.current_password}
+                      onChange={handlePasswordChange}
+                      placeholder="Enter current password"
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label"><strong>New Password</strong></label>
+                    <input
+                      type="password"
+                      name="new_password"
+                      className="form-control"
+                      value={passwordData.new_password}
+                      onChange={handlePasswordChange}
+                      placeholder="Enter new password"
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label"><strong>Confirm New Password</strong></label>
+                    <input
+                      type="password"
+                      name="confirm_password"
+                      className="form-control"
+                      value={passwordData.confirm_password}
+                      onChange={handlePasswordChange}
+                      placeholder="Confirm new password"
+                    />
+                  </div>
+                  <div className="d-flex gap-2">
+                    <button className="btn btn-primary" onClick={handleSavePassword} disabled={passwordSaving}>
+                      {passwordSaving ? 'Changing...' : 'Change Password'}
+                    </button>
+                    <button
+                      className="btn btn-outline-secondary"
+                      onClick={() => {
+                        setShowChangePassword(false);
+                        setPasswordData({
+                          current_password: '',
+                          new_password: '',
+                          confirm_password: ''
+                        });
+                        setPasswordMessage('');
+                      }}
+                      disabled={passwordSaving}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  {passwordMessage && <p className={`mt-3 ${passwordMessage.includes('successfully') ? 'text-success' : 'text-danger'}`}>{passwordMessage}</p>}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="col-md-12 mb-4">
             <div className="card dashboard-card">
               <div className="card-body">
                 <div
@@ -310,31 +636,80 @@ function CoordinatorDashboard() {
                     <hr />
                     {loading ? (
                       <p>Loading users...</p>
-                    ) : users.length > 0 ? (
-                      <div className="table-responsive">
-                        <table className="table table-striped">
-                          <thead>
-                            <tr>
-                              <th>Name</th>
-                              <th>Username</th>
-                              <th>Email</th>
-                              <th>Role</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {users.map((u) => (
-                              <tr key={u.id}>
-                                <td>{u.first_name} {u.middle_name} {u.last_name}</td>
-                                <td>{u.username}</td>
-                                <td>{u.email}</td>
-                                <td>{u.role}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
                     ) : (
-                      <p>No users found.</p>
+                      <>
+                        <div className="mb-4">
+                          <h6>Mentors</h6>
+                          {mentors.length > 0 ? (
+                            <div className="table-responsive">
+                              <table className="table table-striped">
+                                <thead>
+                                  <tr>
+                                    <th>Name</th>
+                                    <th>Username</th>
+                                    <th>Email</th>
+                                    <th>Actions</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {mentors.map((mentor) => (
+                                    <tr key={mentor.id}>
+                                      <td>{mentor.first_name} {mentor.middle_name} {mentor.last_name}</td>
+                                      <td>{mentor.username}</td>
+                                      <td>{mentor.email}</td>
+                                      <td>
+                                        <button className="btn btn-sm btn-primary" onClick={() => openUserModal(mentor)}>
+                                          Edit
+                                        </button>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          ) : (
+                            <p>No mentors found.</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <h6>Students</h6>
+                          {students.length > 0 ? (
+                            <div className="table-responsive">
+                              <table className="table table-striped">
+                                <thead>
+                                  <tr>
+                                    <th>Name</th>
+                                    <th>Username</th>
+                                    <th>Email</th>
+                                    <th>Registration #</th>
+                                    <th>Mentor</th>
+                                    <th>Actions</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {students.map((student) => (
+                                    <tr key={student.id}>
+                                      <td>{student.first_name} {student.middle_name} {student.last_name}</td>
+                                      <td>{student.username}</td>
+                                      <td>{student.email}</td>
+                                      <td>{student.registration_number || 'N/A'}</td>
+                                      <td>{student.mentor_info ? `${student.mentor_info.first_name} ${student.mentor_info.last_name}` : 'Not assigned'}</td>
+                                      <td>
+                                        <button className="btn btn-sm btn-primary" onClick={() => openUserModal(student)}>
+                                          Edit
+                                        </button>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          ) : (
+                            <p>No students found.</p>
+                          )}
+                        </div>
+                      </>
                     )}
                   </>
                 )}
@@ -343,77 +718,162 @@ function CoordinatorDashboard() {
           </div>
         </div>
 
-        <div className="row mt-4">
-          <div className="col-md-12">
-            <div className="card dashboard-card">
-              <div className="card-body">
-                <div
-                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
-                  onClick={toggleReports}
-                >
-                  <div>
-                    <h5 className="card-title" style={{ marginBottom: 0 }}>📊 System Reports</h5>
-                    <p className="card-text">View system statistics and analytics</p>
-                  </div>
-                  <span
-                    style={{
-                      fontSize: '1.5em',
-                      color: '#007bff',
-                      transform: expandedReports ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.3s ease'
-                    }}
-                  >
-                    ▼
-                  </span>
+        {showUserModal && selectedUser && (
+          <div style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 1000
+          }} onClick={closeUserModal}>
+            <div style={{
+              backgroundColor: 'white',
+              borderRadius: '8px',
+              padding: '30px',
+              width: '90%',
+              maxWidth: '600px',
+              maxHeight: '90vh',
+              overflow: 'auto',
+              boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)'
+            }} onClick={(e) => e.stopPropagation()}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                <div>
+                  <h5 style={{ margin: 0 }}>Edit User Profile</h5>
+                  <small className="text-muted">{selectedUser.username} ({selectedUser.role})</small>
                 </div>
-
-                {expandedReports && (
+                <button style={{ background: 'none', border: 'none', fontSize: '1.5em', cursor: 'pointer' }} onClick={closeUserModal}>
+                  ✕
+                </button>
+              </div>
+              <hr />
+              <div>
+                <div className="mb-3">
+                  <label className="form-label"><strong>First Name</strong></label>
+                  <input
+                    type="text"
+                    name="first_name"
+                    className="form-control"
+                    value={userDraft.first_name}
+                    onChange={handleUserDraftChange}
+                  />
+                </div>
+                <div className="mb-3">
+                  <label className="form-label"><strong>Middle Name</strong></label>
+                  <input
+                    type="text"
+                    name="middle_name"
+                    className="form-control"
+                    value={userDraft.middle_name}
+                    onChange={handleUserDraftChange}
+                  />
+                </div>
+                <div className="mb-3">
+                  <label className="form-label"><strong>Last Name</strong></label>
+                  <input
+                    type="text"
+                    name="last_name"
+                    className="form-control"
+                    value={userDraft.last_name}
+                    onChange={handleUserDraftChange}
+                  />
+                </div>
+                <div className="mb-3">
+                  <label className="form-label"><strong>Email</strong></label>
+                  <input
+                    type="email"
+                    name="email"
+                    className="form-control"
+                    value={userDraft.email}
+                    onChange={handleUserDraftChange}
+                  />
+                </div>
+                {selectedUser.role === 'student' && (
                   <>
-                    <hr />
-                    {loading ? (
-                      <p>Loading stats...</p>
-                    ) : (
-                      <div className="row">
-                        <div className="col-md-3">
-                          <div className="card text-center">
-                            <div className="card-body">
-                              <h3>{stats.totalUsers || 0}</h3>
-                              <p>Total Users</p>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="col-md-3">
-                          <div className="card text-center">
-                            <div className="card-body">
-                              <h3>{stats.totalProjects || 0}</h3>
-                              <p>Total Projects</p>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="col-md-3">
-                          <div className="card text-center">
-                            <div className="card-body">
-                              <h3>{stats.approvedProjects || 0}</h3>
-                              <p>Approved Projects</p>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="col-md-3">
-                          <div className="card text-center">
-                            <div className="card-body">
-                              <h3>{stats.flaggedDuplicates || 0}</h3>
-                              <p>Flagged Duplicates</p>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
+                    <div className="mb-3">
+                      <label className="form-label"><strong>Registration Number</strong></label>
+                      <input
+                        type="text"
+                        name="registration_number"
+                        className="form-control"
+                        value={userDraft.registration_number}
+                        onChange={handleUserDraftChange}
+                      />
+                    </div>
+                    <div className="mb-3">
+                      <label className="form-label"><strong>Assigned Mentor</strong></label>
+                      <select
+                        name="mentor"
+                        className="form-select"
+                        value={userDraft.mentor || ''}
+                        onChange={handleUserDraftChange}
+                      >
+                        <option value="">No mentor assigned</option>
+                        {mentors.map((mentor) => (
+                          <option key={mentor.id} value={mentor.id}>
+                            {mentor.first_name} {mentor.middle_name} {mentor.last_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </>
                 )}
+                <div className="d-flex gap-2 mb-3">
+                  <button className="btn btn-primary" onClick={handleSaveUser} disabled={userSaving}>
+                    {userSaving ? 'Saving...' : 'Save User'}
+                  </button>
+                  <button className="btn btn-outline-secondary" onClick={closeUserModal} disabled={userSaving}>
+                    Cancel
+                  </button>
+                </div>
+                <hr />
+                <h6>Password</h6>
+                {selectedUser.id === user.id && (
+                  <div className="mb-3">
+                    <label className="form-label"><strong>Current Password</strong></label>
+                    <input
+                      type="password"
+                      name="current_password"
+                      className="form-control"
+                      value={userPassword.current_password || ''}
+                      onChange={handleUserPasswordChange}
+                    />
+                  </div>
+                )}
+                <div className="mb-3">
+                  <label className="form-label"><strong>New Password</strong></label>
+                  <input
+                    type="password"
+                    name="new_password"
+                    className="form-control"
+                    value={userPassword.new_password}
+                    onChange={handleUserPasswordChange}
+                  />
+                </div>
+                <div className="mb-3">
+                  <label className="form-label"><strong>Confirm Password</strong></label>
+                  <input
+                    type="password"
+                    name="confirm_password"
+                    className="form-control"
+                    value={userPassword.confirm_password}
+                    onChange={handleUserPasswordChange}
+                  />
+                </div>
+                <div className="d-flex gap-2">
+                  <button className="btn btn-secondary" onClick={handleSaveUserPassword} disabled={userPasswordSaving}>
+                    {userPasswordSaving ? 'Saving...' : 'Save Password'}
+                  </button>
+                </div>
+                {userMessage && <p className={`mt-3 ${userMessage.includes('successfully') ? 'text-success' : 'text-danger'}`}>{userMessage}</p>}
               </div>
             </div>
           </div>
-        </div>
+        )}
 
         <div className="row mt-4">
           <div className="col-md-12">
