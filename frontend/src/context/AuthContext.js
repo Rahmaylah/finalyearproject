@@ -1,5 +1,5 @@
 import React, { createContext, useState, useEffect } from 'react';
-import axios from '../services/axiosConfig';  // IMPORT the configured instance, NOT the module
+import axios, { getStoredToken, setStoredToken } from '../services/axiosConfig';
 
 export const AuthContext = createContext();
 
@@ -9,9 +9,9 @@ export const AuthProvider = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
-    // Check for stored user on app load
+    const storedToken = getStoredToken();
     const storedUser = localStorage.getItem('user');
-    if (storedUser) {
+    if (storedToken && storedUser) {
       try {
         const userData = JSON.parse(storedUser);
         setUser(userData);
@@ -19,7 +19,11 @@ export const AuthProvider = ({ children }) => {
       } catch (error) {
         console.error('Error parsing stored user:', error);
         localStorage.removeItem('user');
+        setStoredToken(null);
       }
+    } else {
+      localStorage.removeItem('user');
+      setStoredToken(null);
     }
     setLoading(false);
   }, []);
@@ -34,8 +38,9 @@ export const AuthProvider = ({ children }) => {
       
       console.log('Login API response:', response.data);
       
-      if (response.data.user) {
+      if (response.data.user && response.data.token) {
         const userData = response.data.user;
+        setStoredToken(response.data.token);
         setUser(userData);
         setIsAuthenticated(true);
         
@@ -82,16 +87,14 @@ export const AuthProvider = ({ children }) => {
   // LOGOUT FUNCTION - CLEARS SESSION
   const logout = async () => {
     try {
-      // Note: Django's session-based auth doesn't require a logout endpoint
-      // The session will expire naturally, we just clear client state
-      console.log('Logging out - clearing local state');
+      await axios.post('/api/logout/');
     } catch (error) {
-      console.log('Logout error (expected for session auth):', error);
+      console.log('Logout error:', error);
     } finally {
-      // Clear local state regardless of API response
       setUser(null);
       setIsAuthenticated(false);
       localStorage.removeItem('user');
+      setStoredToken(null);
     }
   };
 

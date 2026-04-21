@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     
     # Third-party
     'rest_framework', # Add Django REST Framework
+    'rest_framework.authtoken',
     'corsheaders',  # Add CORS headers app
 ]
 
@@ -162,6 +163,10 @@ CSRF_TRUSTED_ORIGINS = config('CSRF_ORIGINS', default='http://localhost:3000,htt
 REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.AllowAny',
+    ],
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
     ],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,

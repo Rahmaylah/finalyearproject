@@ -11,15 +11,29 @@ const getBackendURL = () => {
 // Create axios instance with dynamic config
 const axiosInstance = axios.create({
   baseURL: getBackendURL(),
-  withCredentials: true, // CRITICAL: Sends cookies for authentication
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
+export const getStoredToken = () => localStorage.getItem('authToken');
+export const setStoredToken = (token) => {
+  if (token) {
+    localStorage.setItem('authToken', token);
+  } else {
+    localStorage.removeItem('authToken');
+  }
+};
+
 // Request interceptor for debugging
 axiosInstance.interceptors.request.use(
   (config) => {
+    const token = getStoredToken();
+    if (token) {
+      config.headers.Authorization = `Token ${token}`;
+    } else if (config.headers?.Authorization) {
+      delete config.headers.Authorization;
+    }
     console.log(`[REQUEST] ${config.method?.toUpperCase()} ${config.url}`);
     return config;
   },
