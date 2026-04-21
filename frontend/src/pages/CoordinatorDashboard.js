@@ -234,6 +234,19 @@ function CoordinatorDashboard() {
 
   const handleSaveUser = async () => {
     if (!selectedUser) return;
+    
+    // If password fields are provided, validate them
+    if (userPassword.new_password || userPassword.confirm_password) {
+      if (!userPassword.new_password || !userPassword.confirm_password) {
+        setUserMessage('Please fill in both password fields or leave them empty.');
+        return;
+      }
+      if (userPassword.new_password !== userPassword.confirm_password) {
+        setUserMessage('New passwords do not match.');
+        return;
+      }
+    }
+    
     setUserSaving(true);
     setUserMessage('');
     try {
@@ -248,10 +261,32 @@ function CoordinatorDashboard() {
         payload.mentor = userDraft.mentor || null;
       }
 
+      // First, update user information
       const response = await axios.patch(`/api/users/${selectedUser.id}/`, payload);
+      
+      // Then, update password only if password was provided
+      if (userPassword.new_password) {
+        if (selectedUser.id === user.id) {
+          await axios.post(`/api/users/set_password/`, {
+            current_password: userPassword.current_password || '',
+            new_password: userPassword.new_password
+          });
+        } else {
+          await axios.post(`/api/users/${selectedUser.id}/set_password_by_admin/`, {
+            new_password: userPassword.new_password
+          });
+        }
+      }
+      
       setUsers((prev) => prev.map((u) => (u.id === selectedUser.id ? { ...u, ...response.data } : u)));
       setSelectedUser((prev) => prev ? { ...prev, ...response.data } : prev);
-      setUserMessage('User information updated successfully.');
+      
+      const successMsg = userPassword.new_password 
+        ? 'User information and password updated successfully.' 
+        : 'User information updated successfully.';
+      setUserMessage(successMsg);
+      setUserPassword({ current_password: '', new_password: '', confirm_password: '' });
+      setTimeout(() => closeUserModal(), 1500);
     } catch (error) {
       console.error('Error updating user:', error);
       setUserMessage('Unable to update user information. Please try again.');
