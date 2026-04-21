@@ -2,6 +2,7 @@ node_modules
 venv/
 cookies.txt
 .codex/
+.codex
 
 # Ignore all .env files
 .env
