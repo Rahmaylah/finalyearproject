@@ -71,6 +71,17 @@ function CoordinatorDashboard() {
   const [loadingSimilar, setLoadingSimilar] = useState(false);
   const [projectSaving, setProjectSaving] = useState(false);
   const [projectMessage, setProjectMessage] = useState('');
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [settingsDraft, setSettingsDraft] = useState({
+    duplicate_search_years_back: 3,
+    duplicate_similarity_threshold: 0.6,
+    duplicate_auto_flag_threshold: 0.8,
+    duplicate_algorithm: 'HYBRID',
+    duplicate_semantic_weight: 0.7,
+    duplicate_lexical_weight: 0.3
+  });
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settingsMessage, setSettingsMessage] = useState('');
 
   useEffect(() => {
     if (!user) return;
@@ -108,6 +119,16 @@ function CoordinatorDashboard() {
         const duplicatesData = duplicatesResponse.data.results;
         setDuplicates(duplicatesData);
 
+        const settingsResponse = await axios.get('/api/settings/');
+        setSettingsDraft({
+          duplicate_search_years_back: settingsResponse.data.duplicate_search_years_back,
+          duplicate_similarity_threshold: settingsResponse.data.duplicate_similarity_threshold,
+          duplicate_auto_flag_threshold: settingsResponse.data.duplicate_auto_flag_threshold,
+          duplicate_algorithm: settingsResponse.data.duplicate_algorithm,
+          duplicate_semantic_weight: settingsResponse.data.duplicate_semantic_weight,
+          duplicate_lexical_weight: settingsResponse.data.duplicate_lexical_weight
+        });
+
         // Calculate stats
         const totalUsers = usersResponse.data.count;
         const totalProjects = projectsResponse.data.count;
@@ -143,6 +164,48 @@ function CoordinatorDashboard() {
   const handleProfileDraftChange = (event) => {
     const { name, value } = event.target;
     setProfileDraft((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSettingsChange = (event) => {
+    const { name, value } = event.target;
+    const numericFields = new Set([
+      'duplicate_search_years_back',
+      'duplicate_similarity_threshold',
+      'duplicate_auto_flag_threshold',
+      'duplicate_semantic_weight',
+      'duplicate_lexical_weight'
+    ]);
+
+    setSettingsDraft((prev) => ({
+      ...prev,
+      [name]: numericFields.has(name) ? Number(value) : value
+    }));
+  };
+
+  const handleSaveSettings = async () => {
+    setSettingsSaving(true);
+    setSettingsMessage('');
+    try {
+      const response = await axios.put('/api/settings/', settingsDraft);
+      setSettingsDraft({
+        duplicate_search_years_back: response.data.duplicate_search_years_back,
+        duplicate_similarity_threshold: response.data.duplicate_similarity_threshold,
+        duplicate_auto_flag_threshold: response.data.duplicate_auto_flag_threshold,
+        duplicate_algorithm: response.data.duplicate_algorithm,
+        duplicate_semantic_weight: response.data.duplicate_semantic_weight,
+        duplicate_lexical_weight: response.data.duplicate_lexical_weight
+      });
+      setSettingsMessage('Settings saved successfully.');
+    } catch (error) {
+      console.error('Error saving settings:', error);
+      if (error.response?.data) {
+        setSettingsMessage(JSON.stringify(error.response.data));
+      } else {
+        setSettingsMessage('Unable to save settings. Please try again.');
+      }
+    } finally {
+      setSettingsSaving(false);
+    }
   };
 
   const handleSaveProfile = async () => {
@@ -383,6 +446,9 @@ function CoordinatorDashboard() {
   const markFlagReviewed = async (flagId) => {
     try {
       await axios.post(`/api/duplicate-flags/${flagId}/mark_reviewed/`);
+      setDuplicates((prev) =>
+        prev.map((flag) => (flag.id === flagId ? { ...flag, reviewed: true } : flag))
+      );
       setSimilarProjects((prev) =>
         prev.map((project) =>
           project.flag_id === flagId ? { ...project, reviewed: true } : project
@@ -419,6 +485,16 @@ function CoordinatorDashboard() {
   const students = users.filter((u) => u.role === 'student');
   const flaggedProjects = projects.filter((project) => project.is_flagged_duplicate);
   const normalProjects = projects.filter((project) => !project.is_flagged_duplicate);
+  const getProjectDuplicateFlags = (projectId) => (
+    duplicates.filter((flag) => flag.project === projectId)
+  );
+
+  const formatRegistrationNumbers = (registrationNumbers) => {
+    if (!Array.isArray(registrationNumbers) || registrationNumbers.length === 0) {
+      return 'Reg: N/A';
+    }
+    return `Reg: ${registrationNumbers.join(', ')}`;
+  };
 
   return (
     <div className="dashboard-container admin-dashboard">
@@ -983,8 +1059,8 @@ function CoordinatorDashboard() {
                   onClick={toggleProjects}
                 >
                   <div>
-                    <h5 className="card-title" style={{ marginBottom: 0 }}>📋 All Projects</h5>
-                    <p className="card-text">Review and manage all projects in the system</p>
+                    <h5 className="card-title" style={{ marginBottom: 0 }}>📋 Unflagged Projects</h5>
+                    <p className="card-text">Review and manage projects that are not flagged as duplicates</p>
                   </div>
                   <span
                     style={{
@@ -1005,40 +1081,6 @@ function CoordinatorDashboard() {
                       <p>Loading projects...</p>
                     ) : projects.length > 0 ? (
                       <>
-                        {flaggedProjects.length > 0 ? (
-                          <div className="mb-4">
-                            <h6>Flagged Projects</h6>
-                            <div className="list-group">
-                              {flaggedProjects.map((project) => (
-                                <div
-                                  key={project.id}
-                                  className="list-group-item"
-                                  style={{ cursor: 'pointer' }}
-                                  onClick={() => openProjectDetails(project)}
-                                >
-                                  <div className="d-flex justify-content-between align-items-center">
-                                    <div>
-                                      <h6>{project.title}</h6>
-                                      <p className="mb-1">
-                                        <strong>Status:</strong> {project.status}
-                                      </p>
-                                      <small className="text-muted">
-                                        Type: {project.project_type_name || 'N/A'} | Year: {project.year}
-                                      </small>
-                                    </div>
-                                    <i className="bi bi-eye" style={{ fontSize: '1.4em', color: '#007bff' }}></i>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="mb-4">
-                            <h6>Flagged Projects</h6>
-                            <p className="text-muted">No flagged projects yet.</p>
-                          </div>
-                        )}
-
                         <div>
                           <h6>Unflagged Projects</h6>
                           {normalProjects.length > 0 ? (
@@ -1110,15 +1152,35 @@ function CoordinatorDashboard() {
                     <hr />
                     {loading ? (
                       <p>Loading duplicates...</p>
-                    ) : duplicates.length > 0 ? (
+                    ) : flaggedProjects.length > 0 ? (
                       <div className="list-group">
-                        {duplicates.map((flag) => (
-                          <div key={flag.id} className="list-group-item">
-                            <h6>Project: {flag.project.title}</h6>
-                            <p><strong>Similar to:</strong> {flag.similar_project.title}</p>
-                            <p><strong>Similarity Score:</strong> {(flag.similarity_score * 100).toFixed(2)}%</p>
-                            <p><strong>Reviewed:</strong> {flag.reviewed ? 'Yes' : 'No'}</p>
-                            <small className="text-muted">Flagged: {new Date(flag.created_at).toLocaleDateString()}</small>
+                        {flaggedProjects.map((project) => (
+                          <div
+                            key={project.id}
+                            className="list-group-item"
+                            style={{ cursor: 'pointer' }}
+                            onClick={() => openProjectDetails(project)}
+                          >
+                            <div className="d-flex justify-content-between align-items-center">
+                              <div>
+                                <h6>{project.title}</h6>
+                                <p className="mb-1">
+                                  <strong>Status:</strong> {project.status}
+                                </p>
+                                {getProjectDuplicateFlags(project.id).length > 0 && (
+                                  <p className="mb-1 text-muted">
+                                    <strong>Similar to:</strong>{' '}
+                                    {getProjectDuplicateFlags(project.id)
+                                      .map((flag) => `${flag.similar_project_title} (${(flag.similarity_score * 100).toFixed(1)}%) - ${formatRegistrationNumbers(flag.similar_project_registration_numbers)}`)
+                                      .join(', ')}
+                                  </p>
+                                )}
+                                <small className="text-muted">
+                                  Type: {project.project_type_name || 'N/A'} | Year: {project.year}
+                                </small>
+                              </div>
+                              <i className="bi bi-eye" style={{ fontSize: '1.4em', color: '#007bff' }}></i>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1138,8 +1200,8 @@ function CoordinatorDashboard() {
               <div className="card-body">
                 <h5 className="card-title">⚙️ Settings</h5>
                 <p className="card-text">Configure system settings and parameters</p>
-                <button className="btn btn-secondary" disabled>
-                  Coming Soon
+                <button className="btn btn-secondary" onClick={() => { setShowSettingsModal(true); setSettingsMessage(''); }}>
+                  Open Settings
                 </button>
               </div>
             </div>
@@ -1158,6 +1220,129 @@ function CoordinatorDashboard() {
           </div>
         </div>
       </div>
+
+      {showSettingsModal && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 1000
+        }} onClick={() => setShowSettingsModal(false)}>
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '8px',
+            padding: '30px',
+            width: '90%',
+            maxWidth: '640px',
+            maxHeight: '85vh',
+            overflow: 'auto',
+            boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)'
+          }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h5 style={{ margin: 0 }}>System Settings</h5>
+              <button style={{ background: 'none', border: 'none', fontSize: '1.5em', cursor: 'pointer' }} onClick={() => setShowSettingsModal(false)}>
+                ✕
+              </button>
+            </div>
+            <hr />
+            <div className="mb-3">
+              <label className="form-label"><strong>Duplicate Algorithm</strong></label>
+              <select
+                className="form-select"
+                name="duplicate_algorithm"
+                value={settingsDraft.duplicate_algorithm}
+                onChange={handleSettingsChange}
+              >
+                <option value="HYBRID">Hybrid</option>
+                <option value="EMBEDDING">Embedding</option>
+                <option value="TFIDF">TF-IDF</option>
+              </select>
+            </div>
+            <div className="mb-3">
+              <label className="form-label"><strong>Search Years Back</strong></label>
+              <input
+                type="number"
+                min="1"
+                name="duplicate_search_years_back"
+                className="form-control"
+                value={settingsDraft.duplicate_search_years_back}
+                onChange={handleSettingsChange}
+              />
+            </div>
+            <div className="mb-3">
+              <label className="form-label"><strong>Similarity Threshold</strong></label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                max="1"
+                name="duplicate_similarity_threshold"
+                className="form-control"
+                value={settingsDraft.duplicate_similarity_threshold}
+                onChange={handleSettingsChange}
+              />
+            </div>
+            <div className="mb-3">
+              <label className="form-label"><strong>Auto-Flag Threshold</strong></label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                max="1"
+                name="duplicate_auto_flag_threshold"
+                className="form-control"
+                value={settingsDraft.duplicate_auto_flag_threshold}
+                onChange={handleSettingsChange}
+              />
+            </div>
+            <div className="row">
+              <div className="col-md-6 mb-3">
+                <label className="form-label"><strong>Semantic Weight</strong></label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="1"
+                  name="duplicate_semantic_weight"
+                  className="form-control"
+                  value={settingsDraft.duplicate_semantic_weight}
+                  onChange={handleSettingsChange}
+                  disabled={settingsDraft.duplicate_algorithm !== 'HYBRID'}
+                />
+              </div>
+              <div className="col-md-6 mb-3">
+                <label className="form-label"><strong>Lexical Weight</strong></label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="1"
+                  name="duplicate_lexical_weight"
+                  className="form-control"
+                  value={settingsDraft.duplicate_lexical_weight}
+                  onChange={handleSettingsChange}
+                  disabled={settingsDraft.duplicate_algorithm !== 'HYBRID'}
+                />
+              </div>
+            </div>
+            <div className="d-flex gap-2">
+              <button className="btn btn-primary" onClick={handleSaveSettings} disabled={settingsSaving}>
+                {settingsSaving ? 'Saving...' : 'Save Settings'}
+              </button>
+              <button className="btn btn-outline-secondary" onClick={() => setShowSettingsModal(false)} disabled={settingsSaving}>
+                Close
+              </button>
+            </div>
+            {settingsMessage && <p className={`mt-3 ${settingsMessage.includes('successfully') ? 'text-success' : 'text-danger'}`}>{settingsMessage}</p>}
+          </div>
+        </div>
+      )}
 
       {showProjectDetailsModal && selectedProject && (
         <div style={{

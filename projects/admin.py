@@ -130,7 +130,7 @@ class DuplicateFlagAdmin(admin.ModelAdmin):
             color = '#dc3545'  # Red - less similar
         
         return format_html(
-            '<span style="color:{}; font-weight:bold;">{:.3f}</span>',
+            '<span style="color:{}; font-weight:bold;">{}</span>',
             color,
             obj.similarity_score
         )

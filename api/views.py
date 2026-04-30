@@ -19,10 +19,11 @@ from django.db import models
 from accounts.models import User
 from projects.models import Project, ProjectType, ProjectUser, DuplicateFlag
 from projects.similarity import get_similarity_scorer
+from core.models import SystemSettings
 
 from .serializers import (
     UserSerializer, ProjectSerializer, ProjectTypeSerializer, ProjectUserSerializer,
-    DuplicateFlagSerializer
+    DuplicateFlagSerializer, SystemSettingsSerializer
 )
 
 
@@ -457,3 +458,22 @@ def logout_view(request):
     if request.auth:
         request.auth.delete()
     return Response({'message': 'Logged out successfully'}, status=status.HTTP_200_OK)
+
+
+@api_view(['GET', 'PUT'])
+@authentication_classes([TokenAuthentication])
+@permission_classes([IsAuthenticated])
+def system_settings_view(request):
+    if not request.user.is_staff and request.user.role != 'coordinator':
+        raise PermissionDenied("Only coordinators or staff can manage system settings.")
+
+    settings_obj = SystemSettings.get_solo()
+
+    if request.method == 'GET':
+        serializer = SystemSettingsSerializer(settings_obj)
+        return Response(serializer.data)
+
+    serializer = SystemSettingsSerializer(settings_obj, data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data)

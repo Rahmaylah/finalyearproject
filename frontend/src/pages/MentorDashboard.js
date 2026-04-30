@@ -41,6 +41,7 @@ function MentorDashboard() {
   const [mentees, setMentees] = useState([]);
   const [projects, setProjects] = useState([]);
   const [projectUsers, setProjectUsers] = useState([]);
+  const [duplicates, setDuplicates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [expandedStudents, setExpandedStudents] = useState(false);
   const [expandedProjects, setExpandedProjects] = useState(false);
@@ -89,6 +90,10 @@ function MentorDashboard() {
         const projectUsersResponse = await axios.get('/api/project-users/');
         const projectUsersData = projectUsersResponse.data.results || [];
         setProjectUsers(projectUsersData);
+
+        const duplicatesResponse = await axios.get('/api/duplicate-flags/');
+        const duplicatesData = duplicatesResponse.data.results || [];
+        setDuplicates(duplicatesData);
 
         const menteeIds = menteesData.map((student) => student.id);
         const relatedProjectIds = projectUsersData
@@ -205,6 +210,17 @@ function MentorDashboard() {
     return projectUsers
       .filter((relation) => relation.project === projectId)
       .map((relation) => relation.user_name);
+  };
+
+  const getProjectDuplicateFlags = (projectId) => (
+    duplicates.filter((flag) => flag.project === projectId)
+  );
+
+  const formatRegistrationNumbers = (registrationNumbers) => {
+    if (!Array.isArray(registrationNumbers) || registrationNumbers.length === 0) {
+      return 'Reg: N/A';
+    }
+    return `Reg: ${registrationNumbers.join(', ')}`;
   };
 
   const openProjectDetails = (project) => {
@@ -623,6 +639,14 @@ function MentorDashboard() {
                                         <strong>Status:</strong> {project.status} | <strong>Students:</strong>{' '}
                                         {getProjectStudents(project.id).join(', ') || 'No students assigned'}
                                       </p>
+                                      {getProjectDuplicateFlags(project.id).length > 0 && (
+                                        <p className="mb-1 text-muted">
+                                          <strong>Similar to:</strong>{' '}
+                                          {getProjectDuplicateFlags(project.id)
+                                            .map((flag) => `${flag.similar_project_title} (${(flag.similarity_score * 100).toFixed(1)}%) - ${formatRegistrationNumbers(flag.similar_project_registration_numbers)}`)
+                                            .join(', ')}
+                                        </p>
+                                      )}
                                       <small className="text-muted">
                                         Type: {project.project_type_name || 'N/A'} | Year: {project.year}
                                       </small>

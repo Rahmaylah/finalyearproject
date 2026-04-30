@@ -12,6 +12,8 @@ import logging
 from typing import List, Dict, Optional, Tuple, Any
 from django.db import connection
 from django.conf import settings
+from django.apps import apps
+from django.utils import timezone
 from .utils import get_embedding_service
 
 logger = logging.getLogger(__name__)
@@ -39,10 +41,29 @@ class SimilarityScorer:
             self.lexical_weight = 0.3
             self.similarity_threshold = 0.6
             self.auto_flag_threshold = 0.8
+        self.search_years_back = getattr(settings, 'DUPLICATE_SEARCH_YEARS_BACK', 3) if getattr(settings, 'configured', False) else 3
+        self.algorithm = getattr(settings, 'DUPLICATE_ALGORITHM', 'HYBRID') if getattr(settings, 'configured', False) else 'HYBRID'
+
+        self._load_database_settings()
 
         # Validate weights
         if abs(self.semantic_weight + self.lexical_weight - 1.0) > 0.001:
             raise ValueError("Semantic and lexical weights must sum to 1.0")
+
+    def _load_database_settings(self):
+        try:
+            if not apps.ready:
+                return
+            SystemSettings = apps.get_model('core', 'SystemSettings')
+            settings_obj = SystemSettings.get_solo()
+            self.search_years_back = settings_obj.duplicate_search_years_back
+            self.similarity_threshold = settings_obj.duplicate_similarity_threshold
+            self.auto_flag_threshold = settings_obj.duplicate_auto_flag_threshold
+            self.algorithm = settings_obj.duplicate_algorithm
+            self.semantic_weight = settings_obj.duplicate_semantic_weight
+            self.lexical_weight = settings_obj.duplicate_lexical_weight
+        except Exception as e:
+            logger.debug(f"Using fallback similarity settings: {e}")
 
     @property
     def embedding_service(self):
@@ -199,6 +220,11 @@ class SimilarityScorer:
         # Calculate lexical similarity
         lexical_score = self.calculate_lexical_similarity(text1, text2)
 
+        if self.algorithm == 'EMBEDDING':
+            return semantic_score
+        if self.algorithm == 'TFIDF':
+            return lexical_score
+
         # Combine scores using weighted average
         hybrid_score = (self.semantic_weight * semantic_score) + (self.lexical_weight * lexical_score)
 
@@ -230,6 +256,7 @@ class SimilarityScorer:
             List of similar projects with similarity scores
         """
         try:
+            min_year = timezone.now().year - max(self.search_years_back - 1, 0)
             with connection.cursor() as cursor:
                 # Use combined embedding for primary similarity search
                 if combined_embedding is not None and len(combined_embedding) > 0:
@@ -247,10 +274,10 @@ class SimilarityScorer:
                             p.combined_embedding,
                             CASE WHEN p.combined_embedding IS NOT NULL THEN 1 - (p.combined_embedding <=> %s::vector) ELSE 0 END as vector_similarity
                         FROM projects_project p
-                        WHERE p.id != %s AND p.combined_embedding IS NOT NULL
+                        WHERE p.id != %s AND p.combined_embedding IS NOT NULL AND p.year >= %s
                         ORDER BY CASE WHEN p.combined_embedding IS NOT NULL THEN p.combined_embedding <=> %s::vector ELSE 999 END
                         LIMIT %s
-                    """, [embedding_str, project_id, embedding_str, limit])
+                    """, [embedding_str, project_id, min_year, embedding_str, limit])
 
                     similar_projects = []
                     for row in cursor.fetchall():
@@ -321,6 +348,7 @@ class SimilarityScorer:
         """
         try:
             combined_text = f"{title} {objectives}"
+            min_year = timezone.now().year - max(self.search_years_back - 1, 0)
 
             with connection.cursor() as cursor:
                 cursor.execute("""
@@ -331,10 +359,10 @@ class SimilarityScorer:
                         p.specific_objectives,
                         similarity(%s, p.title || ' ' || COALESCE(p.main_objective, '') || ' ' || COALESCE(p.project_description, '')) as lexical_similarity
                     FROM projects_project p
-                    WHERE p.id != %s
+                    WHERE p.id != %s AND p.year >= %s
                     ORDER BY similarity(%s, p.title || ' ' || COALESCE(p.main_objective, '') || ' ' || COALESCE(p.project_description, '')) DESC
                     LIMIT %s
-                """, [combined_text, project_id, combined_text, limit])
+                """, [combined_text, project_id, min_year, combined_text, limit])
 
                 similar_projects = []
                 for row in cursor.fetchall():
@@ -379,6 +407,8 @@ class SimilarityScorer:
             'lexical_weight': self.lexical_weight,
             'similarity_threshold': self.similarity_threshold,
             'auto_flag_threshold': self.auto_flag_threshold,
+            'search_years_back': self.search_years_back,
+            'algorithm': self.algorithm,
             'embedding_model': self.embedding_service.get_model_info()
         }
 
