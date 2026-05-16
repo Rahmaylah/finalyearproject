@@ -791,15 +791,15 @@ function CoordinatorDashboard() {
                   onClick={toggleUsers}
                 >
                   <div>
-                    <h5 className="card-title" style={{ marginBottom: 0 }}>👥 Manage Users</h5>
+                    <h5 className="card-title" style={{ marginBottom: 0 }}> Manage Users</h5>
                     <p className="card-text">View and manage all system users</p>
                   </div>
                   <span
                     style={{
                       fontSize: '1.5em',
-                      color: '#007bff',
-                      transform: expandedUsers ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.3s ease'
+                      color: '#2a2d32',
+                      transform: expandedUsers ? 'rotate(0deg)' : 'rotate(-90deg)',
+                      transition: 'transform 0.03s ease'
                     }}
                   >
                     ▼
@@ -1138,9 +1138,9 @@ function CoordinatorDashboard() {
                   <span
                     style={{
                       fontSize: '1.5em',
-                      color: '#007bff',
-                      transform: expandedDuplicates ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.3s ease'
+                      color: '#2a2d32',
+                      transform: expandedDuplicates ? 'rotate(0deg)' : 'rotate(-90deg)',
+                      transition: 'transform 0.03s ease'
                     }}
                   >
                     ▼
