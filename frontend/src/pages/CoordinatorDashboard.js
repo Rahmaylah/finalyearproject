@@ -58,6 +58,9 @@ function CoordinatorDashboard() {
   const [userMessage, setUserMessage] = useState('');
 
   const [users, setUsers] = useState([]);
+  const [mentees, setMentees] = useState([]);
+  const [mentorProjects, setMentorProjects] = useState([]);
+  const [projectUsers, setProjectUsers] = useState([]);
   const [projects, setProjects] = useState([]);
   const [duplicates, setDuplicates] = useState([]);
   const [stats, setStats] = useState({});
@@ -65,6 +68,8 @@ function CoordinatorDashboard() {
   const [expandedUsers, setExpandedUsers] = useState(false);
   const [expandedProjects, setExpandedProjects] = useState(false);
   const [expandedDuplicates, setExpandedDuplicates] = useState(false);
+  const [expandedMentees, setExpandedMentees] = useState(false);
+  const [expandedMentorProjects, setExpandedMentorProjects] = useState(false);
   const [selectedProject, setSelectedProject] = useState(null);
   const [showProjectDetailsModal, setShowProjectDetailsModal] = useState(false);
   const [similarProjects, setSimilarProjects] = useState([]);
@@ -116,8 +121,25 @@ function CoordinatorDashboard() {
 
         // Fetch duplicate flags
         const duplicatesResponse = await axios.get('/api/duplicate-flags/');
-        const duplicatesData = duplicatesResponse.data.results;
+        const duplicatesData = duplicatesResponse.data.results || [];
         setDuplicates(duplicatesData);
+
+        // Fetch project users
+        const projectUsersResponse = await axios.get('/api/project-users/');
+        const projectUsersData = projectUsersResponse.data.results || [];
+        setProjectUsers(projectUsersData);
+
+        // Calculate mentees and mentor projects based on current coordinator
+        const userMentees = usersData.filter(u => u.role === 'student' && (u.mentor === user.id || (u.mentor_info && u.mentor_info.id === user.id)));
+        setMentees(userMentees);
+
+        const menteeIds = userMentees.map((student) => student.id);
+        const relatedProjectIds = projectUsersData
+          .filter((relation) => menteeIds.includes(relation.user))
+          .map((relation) => relation.project);
+        const filteredProjectIds = [...new Set(relatedProjectIds)];
+        const userMentorProjects = projectsData.filter((project) => filteredProjectIds.includes(project.id));
+        setMentorProjects(userMentorProjects);
 
         const settingsResponse = await axios.get('/api/settings/');
         setSettingsDraft({
@@ -393,6 +415,14 @@ function CoordinatorDashboard() {
   const toggleUsers = () => setExpandedUsers(!expandedUsers);
   const toggleProjects = () => setExpandedProjects(!expandedProjects);
   const toggleDuplicates = () => setExpandedDuplicates(!expandedDuplicates);
+  const toggleMentees = () => setExpandedMentees(!expandedMentees);
+  const toggleMentorProjects = () => setExpandedMentorProjects(!expandedMentorProjects);
+
+  const getProjectStudents = (projectId) => {
+    return projectUsers
+      .filter((relation) => relation.project === projectId)
+      .map((relation) => relation.user_name);
+  };
 
   const openProjectDetails = (project) => {
     setSelectedProject(project);
@@ -1186,6 +1216,128 @@ function CoordinatorDashboard() {
                       </div>
                     ) : (
                       <p>No flagged duplicates.</p>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Mentor Functionality for Coordinators */}
+        <div className="row mt-4">
+          <div className="col-md-12">
+            <div className="card dashboard-card">
+              <div className="card-body">
+                <div
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
+                  onClick={toggleMentees}
+                >
+                  <div>
+                    <h5 className="card-title" style={{ marginBottom: 0 }}>👨‍🎓 My Mentees</h5>
+                    <p className="card-text">View and manage your assigned students</p>
+                  </div>
+                  <span
+                    style={{
+                      fontSize: '1.5em',
+                      color: '#2a2d30',
+                      transform: expandedMentees ? 'rotate(0deg)' : 'rotate(-90deg)',
+                      transition: 'transform 0.05s ease'
+                    }}
+                  >
+                    ▼
+                  </span>
+                </div>
+
+                {expandedMentees && (
+                  <>
+                    <hr />
+                    {loading ? (
+                      <p>Loading students...</p>
+                    ) : mentees.length > 0 ? (
+                      <ul style={{ marginBottom: 0 }}>
+                        {mentees.map((student) => (
+                          <li key={student.id} className="mb-3">
+                            <strong>{student.first_name} {student.middle_name} {student.last_name}</strong>
+                            <br />
+                            <small style={{ color: '#666' }}>{student.email}</small>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>No students assigned yet.</p>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="row mt-4">
+          <div className="col-md-12">
+            <div className="card dashboard-card">
+              <div className="card-body">
+                <div
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
+                  onClick={toggleMentorProjects}
+                >
+                  <div>
+                    <h5 className="card-title" style={{ marginBottom: 0 }}>📁 My Mentee Projects</h5>
+                    <p className="card-text">Review projects from your assigned students</p>
+                  </div>
+                  <span
+                    style={{
+                      fontSize: '1.5em',
+                      color: '#2a2d30',
+                      transform: expandedMentorProjects ? 'rotate(0deg)' : 'rotate(-90deg)',
+                      transition: 'transform 0.05s ease'
+                    }}
+                  >
+                    ▼
+                  </span>
+                </div>
+
+                {expandedMentorProjects && (
+                  <>
+                    <hr />
+                    {loading ? (
+                      <p>Loading projects...</p>
+                    ) : mentorProjects.length > 0 ? (
+                      <div className="list-group">
+                        {mentorProjects.map((project) => (
+                          <div
+                            key={project.id}
+                            className="list-group-item"
+                            style={{ cursor: 'pointer' }}
+                            onClick={() => openProjectDetails(project)}
+                          >
+                            <div className="d-flex justify-content-between align-items-center">
+                              <div>
+                                <h6>{project.title}</h6>
+                                <p className="mb-1">
+                                  <strong>Status:</strong> {project.status} | <strong>Students:</strong>{' '}
+                                  {getProjectStudents(project.id).join(', ') || 'No students assigned'}
+                                </p>
+                                {project.is_flagged_duplicate && getProjectDuplicateFlags(project.id).length > 0 && (
+                                  <p className="mb-1 text-muted">
+                                    <strong>Similar to:</strong>{' '}
+                                    {getProjectDuplicateFlags(project.id)
+                                      .map((flag) => `${flag.similar_project_title} (${(flag.similarity_score * 100).toFixed(1)}%) - ${formatRegistrationNumbers(flag.similar_project_registration_numbers)}`)
+                                      .join(', ')}
+                                  </p>
+                                )}
+                                <small className="text-muted">
+                                  Type: {project.project_type_name || 'N/A'} | Year: {project.year}
+                                </small>
+                              </div>
+                              <i className="bi bi-eye" style={{ fontSize: '1.4em', color: '#007bff' }}></i>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p>No projects found for your students.</p>
                     )}
                   </>
                 )}
