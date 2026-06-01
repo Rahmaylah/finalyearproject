@@ -51,6 +51,10 @@ function MentorDashboard() {
   const [loadingSimilar, setLoadingSimilar] = useState(false);
   const [projectSaving, setProjectSaving] = useState(false);
   const [projectMessage, setProjectMessage] = useState('');
+  const [comments, setComments] = useState([]);
+  const [newComment, setNewComment] = useState('');
+  const [loadingComments, setLoadingComments] = useState(false);
+  const [submittingComment, setSubmittingComment] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -231,6 +235,37 @@ function MentorDashboard() {
       fetchSimilarProjects(project.id);
     } else {
       setSimilarProjects([]);
+    }
+    fetchComments(project.id);
+  };
+
+  const fetchComments = async (projectId) => {
+    setLoadingComments(true);
+    try {
+      const response = await axios.get(`/api/comments/?project=${projectId}`);
+      setComments(response.data.results || response.data);
+    } catch (error) {
+      console.error('Error fetching comments:', error);
+      setComments([]);
+    } finally {
+      setLoadingComments(false);
+    }
+  };
+
+  const handleAddComment = async () => {
+    if (!newComment.trim() || !selectedProject) return;
+    setSubmittingComment(true);
+    try {
+      const response = await axios.post('/api/comments/', {
+        project: selectedProject.id,
+        content: newComment
+      });
+      setComments([response.data, ...comments]);
+      setNewComment('');
+    } catch (error) {
+      console.error('Error adding comment:', error);
+    } finally {
+      setSubmittingComment(false);
     }
   };
 
@@ -845,6 +880,49 @@ function MentorDashboard() {
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div className="mb-4">
+                <h6>Comments</h6>
+                <div className="card p-3 mb-3 bg-light">
+                  <div className="mb-3">
+                    <textarea
+                      className="form-control"
+                      rows="3"
+                      placeholder="Add a comment..."
+                      value={newComment}
+                      onChange={(e) => setNewComment(e.target.value)}
+                      disabled={submittingComment}
+                    ></textarea>
+                  </div>
+                  <div className="d-flex justify-content-end">
+                    <button
+                      className="btn btn-primary btn-sm"
+                      onClick={handleAddComment}
+                      disabled={submittingComment || !newComment.trim()}
+                    >
+                      {submittingComment ? 'Posting...' : 'Post Comment'}
+                    </button>
+                  </div>
+                </div>
+
+                {loadingComments ? (
+                  <p className="text-muted text-center"><small>Loading comments...</small></p>
+                ) : comments.length > 0 ? (
+                  <div className="d-flex flex-column gap-3">
+                    {comments.map((comment) => (
+                      <div key={comment.id} className="p-3 border rounded">
+                        <div className="d-flex justify-content-between mb-2">
+                          <strong>{comment.author_name} <span className="badge bg-secondary ms-1">{comment.author_role}</span></strong>
+                          <small className="text-muted">{new Date(comment.created_at).toLocaleString()}</small>
+                        </div>
+                        <p className="mb-0 text-break" style={{ whiteSpace: 'pre-wrap' }}>{comment.content}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-muted text-center"><small>No comments yet.</small></p>
+                )}
               </div>
 
               {projectMessage && <p className={`mt-3 ${projectMessage.includes('successfully') ? 'text-success' : 'text-danger'}`}>{projectMessage}</p>}

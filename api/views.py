@@ -17,13 +17,13 @@ from django.utils import timezone
 from django.db import models
 
 from accounts.models import User
-from projects.models import Project, ProjectType, ProjectUser, DuplicateFlag
+from projects.models import Project, ProjectType, ProjectUser, DuplicateFlag, Comment
 from projects.similarity import get_similarity_scorer
 from core.models import SystemSettings
 
 from .serializers import (
     UserSerializer, ProjectSerializer, ProjectTypeSerializer, ProjectUserSerializer,
-    DuplicateFlagSerializer, SystemSettingsSerializer
+    DuplicateFlagSerializer, SystemSettingsSerializer, CommentSerializer
 )
 
 
@@ -416,7 +416,17 @@ class DuplicateFlagViewSet(viewsets.ModelViewSet):
         return Response(serializer.data)
 
 
+class CommentViewSet(viewsets.ModelViewSet):
+    """
+    ViewSet for managing project comments.
+    """
+    queryset = Comment.objects.all().order_by('-created_at')
+    serializer_class = CommentSerializer
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    filterset_fields = ['project', 'author']
 
+    def perform_create(self, serializer):
+        serializer.save(author=self.request.user)
 
 
 @api_view(['POST'])

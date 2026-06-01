@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from accounts.models import User
-from projects.models import Project, ProjectType, ProjectUser, DuplicateFlag
+from projects.models import Project, ProjectType, ProjectUser, DuplicateFlag, Comment
 from core.models import SystemSettings
 
 
@@ -150,3 +150,15 @@ class SystemSettingsSerializer(serializers.ModelSerializer):
 
         return attrs
 
+
+class CommentSerializer(serializers.ModelSerializer):
+    author_name = serializers.SerializerMethodField()
+    author_role = serializers.CharField(source='author.role', read_only=True)
+
+    def get_author_name(self, obj):
+        return f"{obj.author.first_name} {obj.author.middle_name} {obj.author.last_name}".strip()
+
+    class Meta:
+        model = Comment
+        fields = ['id', 'project', 'author', 'author_name', 'author_role', 'content', 'created_at', 'updated_at']
+        read_only_fields = ['author', 'created_at', 'updated_at']

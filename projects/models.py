@@ -83,6 +83,17 @@ class ProjectUser(models.Model):
         return f"{self.user.get_full_name()} - {self.project.title} ({self.role})"
 
 
+class Comment(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='comments')
+    author = models.ForeignKey(User, on_delete=models.CASCADE, related_name='comments')
+    content = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Comment by {self.author.username} on {self.project.title}"
+
+
 @receiver(post_save, sender=Project)
 def generate_project_embeddings_signal(sender, instance, created, **kwargs):
     """
@@ -156,6 +167,9 @@ def generate_project_embeddings_signal(sender, instance, created, **kwargs):
                                 }
                             )
                             instance.is_flagged_duplicate = True
+                            
+                            # Also flag the older project so it shows up as a duplicate
+                            Project.objects.filter(id=similar['id']).update(is_flagged_duplicate=True)
                     
                     # Update project with the highest similarity score
                     Project.objects.filter(id=instance.id).update(
